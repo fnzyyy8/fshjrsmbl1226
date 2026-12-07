@@ -1,0 +1,78 @@
+# Builds the preview APK on a GitHub runner (eas build --local: no EAS build queue or credits),
+# attaches it to a GitHub release, then publishes the OTA update. The update must be newer
+# than the APK, otherwise phones keep running the bundle built into the APK.
+name: EAS Build (APK)
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What changed (shown on the release)
+        required: false
+        default: ''
+
+concurrency:
+  group: eas-preview
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx expo lint src
+
+      - name: Native fingerprint
+        id: native
+        run: bash .github/scripts/native-fingerprint.sh
+
+      - name: Build APK (preview profile)
+        run: |
+          eas build --platform android --profile preview --local --non-interactive \
+            --output "$RUNNER_TEMP/jars-preview.apk"
+
+      - name: Attach APK to a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          version=$(node -p "require('./app.json').expo.version")
+          tag="apk-preview-${{ github.run_number }}"
+          name="JARS preview ${version} #${{ github.run_number }} (native ${{ steps.native.outputs.short }})"
+          body="Commit: ${GITHUB_SHA::7}"$'\n'"Native fingerprint: ${{ steps.native.outputs.fingerprint }}"$'\n\n'"${NOTES}"
+          gh release create "$tag" "$RUNNER_TEMP/jars-preview.apk#jars-preview-${version}-${{ github.run_number }}.apk" \
+            --target "$GITHUB_SHA" --title "$name" --notes "$body" --prerelease
+          echo "APK release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish OTA update (after the build, so phones prefer it)
+        run: |
+          eas update --channel preview --platform android --environment preview \
+            --message "$(git log -1 --pretty=%s)" --non-interactive
+          echo "OTA update published to **preview** after the APK build." >> "$GITHUB_STEP_SUMMARY"
