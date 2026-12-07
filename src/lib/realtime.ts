@@ -8,11 +8,26 @@ import {API_BASE_URL, ApiError, apiRequest} from '@/services/api'
 
 const APP_KEY = process.env.EXPO_PUBLIC_REVERB_APP_KEY?.trim() ?? '';
 const DEV_PORT = process.env.EXPO_PUBLIC_REVERB_PORT?.trim() || '8080';
+const isDev = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
 
 // Same host as the API: development swaps the Laravel port for Reverb's,
-// production (no port in the URL) goes through nginx /app/.
-const SOCKET_URL = API_BASE_URL.replace(/^http/, 'ws').replace(/:\d+$/, `:${DEV_PORT}`);
-export const realtimeEnabled = APP_KEY !== '';
+// production preserves the configured URL (and optional custom port) or uses EXPO_PUBLIC_REVERB_URL.
+function resolveSocketUrl(): string {
+    const explicit = process.env.EXPO_PUBLIC_REVERB_URL?.trim();
+    if (explicit) return explicit.replace(/\/+$/, '');
+    if (!API_BASE_URL) return '';
+
+    const match = API_BASE_URL.match(/^(https?):\/\/([^/:?#]+)(?::(\d+))?/i);
+    if (!match) return '';
+
+    const [, scheme, host, port] = match;
+    const wsScheme = scheme.toLowerCase() === 'https' ? 'wss' : 'ws';
+    const resolvedPort = isDev ? DEV_PORT : port;
+    return resolvedPort ? `${wsScheme}://${host}:${resolvedPort}` : `${wsScheme}://${host}`;
+}
+
+const SOCKET_URL = resolveSocketUrl();
+export const realtimeEnabled = APP_KEY !== '' && SOCKET_URL !== '';
 
 type PusherMessage = { event: string, channel?: string, data?: string }
 
@@ -33,19 +48,35 @@ export function listenPrivate(
     let stopped = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const send = (message: object) => socket?.send(JSON.stringify(message))
+    const send = (message: object) => {
+        if (socket?.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify(message));
+        }
+    };
 
     async function handleMessage(message: PusherMessage) {
         switch (message.event) {
             case 'pusher:connection_established': {
-                const {socket_id} = JSON.parse(message.data ?? '{}');
+                let socketId: string | undefined;
+                try {
+                    const parsed = JSON.parse(message.data ?? '{}') as { socket_id?: string };
+                    socketId = parsed.socket_id;
+                } catch {
+                    socket?.close();
+                    return;
+                }
+
+                if (!socketId) {
+                    socket?.close();
+                    return;
+                }
 
                 try {
                     const {auth} = await apiRequest<{ auth: string }>('/broadcasting/auth',
                         {
                             method: 'POST',
                             token,
-                            body: {socket_id, channel_name: channelName},
+                            body: {socket_id: socketId, channel_name: channelName},
                         }
                     )
                     send({event: `pusher:subscribe`, data: {channel: channelName, auth}})
@@ -70,9 +101,17 @@ export function listenPrivate(
 
 
     function connect() {
+        if (stopped) return;
+        clearTimeout(retryTimer);
         socket = new WebSocket(`${SOCKET_URL}/app/${APP_KEY}?protocol=7&client=jars-mobile&version=1.0.0`);
         socket.onmessage = (e) => {
-            void handleMessage(JSON.parse(e.data));
+            if (typeof e.data !== 'string') return;
+            try {
+                const parsed = JSON.parse(e.data) as PusherMessage;
+                void handleMessage(parsed);
+            } catch {
+                // Ignore malformed frames from intermediaries/proxies.
+            }
         };
         socket.onclose = (e) => {
             onStatus?.(false);
