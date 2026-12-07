@@ -123,12 +123,13 @@ export const useAuth = create<AuthState>()((set, get) => {
                 method: 'POST',
                 body: {username: username.trim(), password, device_name: deviceName()},
             });
+            const login = 'data' in res ? res.data : res;
             await Promise.all([
-                secureStorage.set(TOKEN_KEY, res.token),
-                writeCachedUser(res.user),
-                restoreQueryCache(res.user.id),
+                secureStorage.set(TOKEN_KEY, login.token),
+                writeCachedUser(login.user),
+                restoreQueryCache(login.user.id),
             ]);
-            set({token: res.token, user: res.user});
+            set({token: login.token, user: login.user});
         },
 
         signOut: async () => {

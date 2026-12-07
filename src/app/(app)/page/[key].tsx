@@ -4,16 +4,12 @@ import {useLayoutEffect} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 
 import {Brand} from '@/constants/brand';
-import {CustomerList} from "@/domains/customers/components/customer-list";
-import {ProjectList} from "@/domains/projects/components/project-list";
 
-/** Data list pages from the sidebar. The lists themselves come next. */
+/** Module list pages not built yet (SK, SR, Gas In). Finished lists get their own route, e.g. (app)/customers.tsx. */
 const PAGES: Record<string, { title: string; icon: keyof typeof FontAwesome6.glyphMap }> = {
-    customers: {title: 'Data Calon Pelanggan', icon: 'users'},
     sk: {title: 'SK Form', icon: 'fire'},
     sr: {title: 'SR Form', icon: 'house-user'},
     gas_in: {title: 'Gas In Form', icon: 'gas-pump'},
-    projects: {title: 'Proyek', icon: 'diagram-project'}
 };
 
 export default function ListPage() {
@@ -25,8 +21,6 @@ export default function ListPage() {
         navigation.setOptions({title: page?.title ?? 'JARS'});
     }, [navigation, page]);
 
-    if (key === 'customers') return <CustomerList/>;
-    if (key === 'projects') return <ProjectList/>;
     return (
         <View style={styles.center}>
             <View style={styles.iconBox}>

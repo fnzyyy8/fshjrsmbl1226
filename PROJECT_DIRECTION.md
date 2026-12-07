@@ -202,7 +202,9 @@ jars-mobile/
     │       ├── index.tsx             # "Pilih Modul Input" (beranda)
     │       ├── profile.tsx           # My Profile
     │       ├── device.tsx            # Izin & Data Offline
-    │       └── page/[key].tsx        # Daftar data customers/sk/sr/gas_in (placeholder)
+    │       ├── customers.tsx         # Daftar calon pelanggan (/customers)
+    │       ├── projects.tsx          # Daftar proyek (/projects, super admin)
+    │       └── page/[key].tsx        # Placeholder daftar SK/SR/Gas In (belum dibuat)
     ├── components/           # Komponen UI yang dipakai ulang
     │   ├── app-providers.tsx         # Semua provider (gluestack, react-query, keyboard)
     │   ├── form-text-field.tsx       # Input teks yang terhubung ke react-hook-form
@@ -401,7 +403,7 @@ const { isOnline, pendingCount, failedCount, syncing, items, syncNow } = useOffl
 Mengikuti `aergas/resources/views/layouts/sidebar.blade.php`. Jika menu web berubah, sesuaikan `buildSidebar()`.
 
 ```ts
-{ key: 'sk', label: 'SK Form', icon: 'fire', href: { pathname: '/page/[key]', params: { key: 'sk' } } } // di app
+{ key: 'customers', label: 'Data Calon Pelanggan', icon: 'users', href: '/customers' }             // di app
 { key: 'tasks', label: 'Tugas Anda', icon: 'file-signature', webPath: '/tugas-anda' }               // buka web
 ```
 
@@ -445,7 +447,7 @@ useEffect(() => {
 ```ts
 import { router } from 'expo-router';
 router.navigate('/profile');
-router.navigate({ pathname: '/page/[key]', params: { key: 'sk' } });
+router.navigate({ pathname: '/customers/[reff]', params: { reff: '00123456' } });
 router.back();
 ```
 
@@ -809,7 +811,8 @@ adb emu geo fix 106.8456 -6.2088                               # set lokasi GPS 
 
 ## 16. Yang belum dikerjakan (roadmap)
 
-1. **Daftar data** di `src/app/(app)/page/[key].tsx` (customers, SK, SR, Gas In) — masih placeholder.
+1. **Daftar data** SK, SR, Gas In — masih placeholder di `src/app/(app)/page/[key].tsx`. Setiap daftar yang
+   selesai dibuat mendapat route sendiri, seperti `src/app/(app)/customers.tsx`.
 2. **Form input** SK/SR/Gas In/Calon Pelanggan di `src/app/module/[key].tsx` — masih placeholder.
    Gunakan `GET /modules/{modul}/form`, `takePhoto()`, `getCurrentPosition()`, `sendOrQueue()`.
 3. Watermark/koordinat GPS pada foto (bila dibutuhkan oleh aturan approval).

@@ -22,6 +22,8 @@ export default function AppDrawerLayout() {
           sceneStyle: { backgroundColor: Brand.slate50 },
         }}>
         <Drawer.Screen name="index" options={{ title: 'Pilih Modul' }} />
+        <Drawer.Screen name="customers" options={{ title: 'Data Calon Pelanggan' }} />
+        <Drawer.Screen name="projects" options={{ title: 'Proyek' }} />
         <Drawer.Screen name="profile" options={{ title: 'My Profile' }} />
         <Drawer.Screen name="device" options={{ title: 'Izin & Data Offline' }} />
         <Drawer.Screen name="page/[key]" options={{ title: 'JARS' }} />

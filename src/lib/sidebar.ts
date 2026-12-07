@@ -42,7 +42,7 @@ export function buildSidebar(user: User): SidebarSection[] {
             key: 'customers',
             label: 'Data Calon Pelanggan',
             icon: 'users',
-            href: {pathname: '/page/[key]', params: {key: 'customers'}},
+            href: '/customers',
         });
     }
 
@@ -73,7 +73,7 @@ export function buildSidebar(user: User): SidebarSection[] {
             key: 'projects',
             label: 'Proyek',
             icon: "diagram-project",
-            href: {pathname: '/page/[key]', params: {key: 'projects'}},
+            href: '/projects',
 
         })
     }

@@ -227,13 +227,17 @@ export type User = {
     projects: { id: number; nama_proyek: string }[];
 };
 
-export type LoginResponse = {
-    success: true;
+/** Login payload: inside `data` since the API v1 refactor, at the top level on older servers. */
+export type LoginPayload = {
     token: string;
     token_type: 'Bearer';
     expires_at: string | null;
     user: User;
 };
+
+export type LoginResponse =
+    | { success: true; message?: string; data: LoginPayload }
+    | ({ success: true } & LoginPayload);
 
 /** Active announcement from the super admin, shown as a popup. */
 export type Broadcast = {
