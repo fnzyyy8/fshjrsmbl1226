@@ -88,7 +88,7 @@ export default function CustomerDetailScreen() {
         if (!ok) return;
         await run(() => deleteCustomer(c.reff_id_pelanggan), () => {
             if (router.canGoBack()) router.back();
-            else router.replace('/page/customers');
+            else router.replace('/customers');
         });
     }
 

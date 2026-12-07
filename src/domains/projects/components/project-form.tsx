@@ -76,7 +76,7 @@ export function ProjectForm({defaultValues, toRequest, successMessage, showPaduk
             }
             // Back to the list; opened directly (e.g. a web link) there is no screen to go back to.
             if (router.canGoBack()) router.back();
-            else router.replace('/page/projects');
+            else router.replace('/projects');
         } catch (e) {
             // 422: messages under the matching fields (e.g. regions.0.kelurahan); others in one line.
             setFormError(applyApiErrors(e, form.setError));

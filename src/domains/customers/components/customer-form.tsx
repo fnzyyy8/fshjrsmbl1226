@@ -138,7 +138,7 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
                 await notify('Berhasil', successMessage);
             }
             if (router.canGoBack()) router.back();
-            else router.replace('/page/customers');
+            else router.replace('/customers');
         } catch (e) {
             // 422: messages under the matching fields (e.g. kelurahan outside the project's areas).
             setFormError(applyApiErrors(e, form.setError));
