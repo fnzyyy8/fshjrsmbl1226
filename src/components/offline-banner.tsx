@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Brand } from '@/constants/brand';
 import { useOfflineSync } from '@/lib/offline-sync';
 
-/** Small bar at the bottom: offline, data waiting to be sent, or data that failed. Tap for details. */
+/** Small pop-up at the bottom left: offline, data waiting, or data that failed. Tap for details. */
 export function OfflineBanner() {
   const { isOnline, syncing, pendingCount, failedCount } = useOfflineSync();
   const insets = useSafeAreaInsets();
@@ -15,16 +15,13 @@ export function OfflineBanner() {
   let text: string;
   if (failedCount > 0) {
     tone = 'failed';
-    text = `${failedCount} data gagal dikirim. Ketuk untuk melihat.`;
+    text = `${failedCount} gagal dikirim`;
   } else if (isOnline === false) {
     tone = 'offline';
-    text =
-      pendingCount > 0
-        ? `Offline · ${pendingCount} data tersimpan di HP, dikirim otomatis saat online.`
-        : 'Offline · data baru akan disimpan di HP dulu.';
+    text = pendingCount > 0 ? `Offline · ${pendingCount} tersimpan` : 'Tidak ada jaringan';
   } else if (pendingCount > 0) {
     tone = 'pending';
-    text = syncing ? `Mengirim ${pendingCount} data...` : `${pendingCount} data menunggu dikirim.`;
+    text = syncing ? `Mengirim ${pendingCount} data...` : `${pendingCount} menunggu`;
   } else {
     return null;
   }
@@ -32,23 +29,36 @@ export function OfflineBanner() {
   const colors = TONES[tone];
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 8) + 8 }]}>
-      <Pressable onPress={() => router.navigate('/device')} accessibilityRole="button" style={styles.barSlot}>
-        {({ pressed }) => (
-            <View style={[styles.bar, { backgroundColor: colors.bg }, pressed && styles.pressed]}>
-              {syncing && tone === 'pending' ? (
-                  <ActivityIndicator size="small" color={Brand.white} />
-              ) : (
-                  <FontAwesome6 name={colors.icon} size={14} color={Brand.white} />
-              )}
-              <Text style={styles.text} numberOfLines={2}>
-                {text}
-              </Text>
-              <FontAwesome6 name="chevron-right" size={12} color="rgba(255,255,255,0.8)" />
-            </View>
+      <Pressable
+          onPress={() => router.navigate('/device')}
+          accessibilityRole="button"
+          accessibilityLabel={text}
+          style={({ pressed }) => [
+            styles.popup,
+            { backgroundColor: colors.bg, bottom: Math.max(insets.bottom, 8) + 8 },
+            pressed && styles.pressed,
+          ]}>
+        {syncing && tone === 'pending' ? (
+            <ActivityIndicator size="small" color={Brand.white} />
+        ) : tone === 'offline' ? (
+            <NoNetworkIcon />
+        ) : (
+            <FontAwesome6 name={colors.icon} size={13} color={Brand.white} />
         )}
+        <Text style={styles.text} numberOfLines={1}>
+          {text}
+        </Text>
       </Pressable>
-    </View>
+  );
+}
+
+/** FontAwesome (free) has no "wifi-slash", so draw a slash over the wifi icon. */
+function NoNetworkIcon() {
+  return (
+      <View style={styles.icon}>
+        <FontAwesome6 name="wifi" size={13} color={Brand.white} />
+        <View style={styles.slash} />
+      </View>
   );
 }
 
@@ -59,19 +69,27 @@ const TONES = {
 } as const;
 
 const styles = StyleSheet.create({
-  barSlot: { width: '100%', maxWidth: 520 },
-  wrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
-  bar: {
-    width: '100%',
-    maxWidth: 520,
+  popup: {
+    position: 'absolute',
+    left: 12,
+    maxWidth: 220,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 12,
-    boxShadow: '0 8px 20px rgba(15, 23, 42, 0.25)',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.25)',
   },
-  pressed: { opacity: 0.9 },
-  text: { flex: 1, color: Brand.white, fontSize: 13, fontWeight: '500' },
+  pressed: { opacity: 0.85 },
+  text: { flexShrink: 1, color: Brand.white, fontSize: 12, fontWeight: '600' },
+  icon: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
+  slash: {
+    position: 'absolute',
+    width: 20,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: Brand.white,
+    transform: [{ rotate: '45deg' }],
+  },
 });

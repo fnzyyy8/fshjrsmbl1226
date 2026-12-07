@@ -101,7 +101,7 @@ export default function CustomerDetailScreen() {
             <VStack space="lg">
                 <Card className="rounded-xl border border-slate-200 bg-white p-4">
                     <Heading size="md" className="text-slate-900">{c.nama_pelanggan}</Heading>
-                    <Text size="sm" className="mt-1 text-slate-500">{c.reff_id_pelanggan}</Text>
+                    <Text size="sm" className=" text-slate-500">{c.reff_id_pelanggan}</Text>
                     <Text bold size="sm" className="mt-2 text-slate-700">
                         Status: {STATUS_LABEL[c.status] ?? c.status}
                     </Text>
