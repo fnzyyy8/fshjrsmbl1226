@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/constants/brand';
+import { reportClientError } from '@/lib/error-report';
 import { ApiError } from '@/services/api';
 import { useAuth } from '@/stores/auth';
 
@@ -79,7 +80,16 @@ export default function LoginScreen() {
       await signIn(username, password);
       // On success the root layout switches to the module menu.
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Gagal melakukan login. Silakan coba lagi.');
+      if (e instanceof ApiError) {
+        setError(e.message);
+      } else {
+        // Not a server answer: a bug on the phone. Show the cause, send it to the aergas
+        // Log Viewer (mobile log) and log it for `adb logcat -s ReactNativeJS`.
+        console.error('[login] sign-in failed', e);
+        reportClientError('login', e);
+        const cause = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+        setError(`Gagal melakukan login. Silakan coba lagi.\n(${cause})`);
+      }
       setSubmitting(false);
     }
   }
