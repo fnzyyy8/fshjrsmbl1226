@@ -119,17 +119,16 @@ export const useAuth = create<AuthState>()((set, get) => {
         },
 
         signIn: async (username, password) => {
-            const res = await apiRequest<LoginResponse>('/auth/login', {
+            const {data} = await apiRequest<LoginResponse>('/auth/login', {
                 method: 'POST',
                 body: {username: username.trim(), password, device_name: deviceName()},
             });
-            const login = 'data' in res ? res.data : res;
             await Promise.all([
-                secureStorage.set(TOKEN_KEY, login.token),
-                writeCachedUser(login.user),
-                restoreQueryCache(login.user.id),
+                secureStorage.set(TOKEN_KEY, data.token),
+                writeCachedUser(data.user),
+                restoreQueryCache(data.user.id),
             ]);
-            set({token: login.token, user: login.user});
+            set({token: data.token, user: data.user});
         },
 
         signOut: async () => {

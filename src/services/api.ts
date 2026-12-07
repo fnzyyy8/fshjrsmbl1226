@@ -227,17 +227,17 @@ export type User = {
     projects: { id: number; nama_proyek: string }[];
 };
 
-/** Login payload: inside `data` since the API v1 refactor, at the top level on older servers. */
-export type LoginPayload = {
-    token: string;
-    token_type: 'Bearer';
-    expires_at: string | null;
-    user: User;
+/** POST /auth/login: the standard { success, message, data } shape, token and user inside data. */
+export type LoginResponse = {
+    success: true;
+    message: string | null;
+    data: {
+        token: string;
+        token_type: 'Bearer';
+        expires_at: string | null;
+        user: User;
+    };
 };
-
-export type LoginResponse =
-    | { success: true; message?: string; data: LoginPayload }
-    | ({ success: true } & LoginPayload);
 
 /** Active announcement from the super admin, shown as a popup. */
 export type Broadcast = {
