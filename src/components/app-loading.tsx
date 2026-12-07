@@ -17,7 +17,8 @@ import { Brand } from '@/constants/brand';
 const CIRCLE = 240 * 0.66;
 const LOGO = CIRCLE * 0.7;
 
-export function AppLoading() {
+/** `message` replaces the subtitle, e.g. while an update is installed. */
+export function AppLoading({message}: { message?: string } = {}) {
   const [fade] = useState(() => new Animated.Value(0));
   const [rise] = useState(() => new Animated.Value(0));
 
@@ -58,7 +59,7 @@ export function AppLoading() {
           styles.below,
           { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
         ]}>
-        <Text style={styles.title}>Jargas Reporting System</Text>
+        <Text style={styles.title}>{message ?? 'Jargas Reporting System'}</Text>
         <ActivityIndicator color={Brand.white} style={styles.spinner} />
       </Animated.View>
 

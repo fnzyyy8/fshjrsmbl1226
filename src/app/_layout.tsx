@@ -10,6 +10,7 @@ import {View} from 'react-native';
 import {AppLoading} from '@/components/app-loading';
 import {AppProviders} from '@/components/app-providers';
 import {Brand} from '@/constants/brand';
+import {useForceUpdate} from '@/lib/use-force-update';
 import {useAuth} from '@/stores/auth';
 import '../../global.css'
 
@@ -21,6 +22,7 @@ const MIN_LOADING_MS = 1200;
 function RootNavigator() {
     const {isLoading, user} = useAuth();
     const [minTimePassed, setMinTimePassed] = useState(false);
+    const update = useForceUpdate();
 
     // Check the token saved on the device once, on app start.
     useEffect(() => {
@@ -34,8 +36,10 @@ function RootNavigator() {
         return () => clearTimeout(timer);
     }, []);
 
-    // While the saved session is checked.
-    if (isLoading || !minTimePassed) return <AppLoading/>;
+    // While the saved session is checked, and while a waiting update is installed.
+    if (update !== 'done' || isLoading || !minTimePassed) {
+        return <AppLoading message={update === 'updating' ? 'Memperbarui aplikasi…' : undefined}/>;
+    }
 
     return (
         <Stack

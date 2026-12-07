@@ -14,7 +14,6 @@
     },
     "android": {
       "package": "com.jargas.jarsbyjargas",
-      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
