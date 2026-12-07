@@ -2,6 +2,7 @@ import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +21,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Brand } from '@/constants/brand';
 import { ApiError } from '@/services/api';
 import { useAuth } from '@/stores/auth';
+
+/**
+ * Which JS bundle is running, so a release build shows whether an EAS update was applied.
+ * Null in development, where expo-updates is disabled.
+ */
+function runningUpdateLabel(): string | null {
+  if (__DEV__ || !Updates.isEnabled) return null;
+  if (Updates.isEmbeddedLaunch) return 'Versi bawaan APK';
+  const id = Updates.updateId?.slice(0, 8) ?? '-';
+  const date = Updates.createdAt?.toLocaleDateString('id-ID') ?? '';
+  return `Update ${id}${date ? ` · ${date}` : ''}`;
+}
+
+const UPDATE_LABEL = runningUpdateLabel();
 
 /** True while the on-screen keyboard is open. */
 function useKeyboardVisible(): boolean {
@@ -212,7 +227,12 @@ export default function LoginScreen() {
             <Text style={styles.footer}>Lupa password? Hubungi administrator.</Text>
           </View>
 
-          {!keyboardVisible && <Text style={styles.copyright}>© {new Date().getFullYear()} JARS System</Text>}
+          {!keyboardVisible && (
+            <Text style={styles.copyright}>
+              © {new Date().getFullYear()} JARS System
+              {UPDATE_LABEL ? `\n${UPDATE_LABEL}` : null}
+            </Text>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
