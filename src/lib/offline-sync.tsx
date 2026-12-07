@@ -44,7 +44,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
 
   const syncNow = useCallback(async () => {
     if (!token || userId === null) return;
-    const result = await offlineQueue.flush(token, userId);
+    const result = await offlineQueue.flush(() => useAuth.getState().token, userId);
     // Data reached the server: reload cached lists (projects, customers, ...).
     if (result.sent > 0) await queryClient.invalidateQueries();
   }, [token, userId]);

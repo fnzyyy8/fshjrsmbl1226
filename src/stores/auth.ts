@@ -1,12 +1,15 @@
 import * as Device from 'expo-device';
+import {File, Paths} from 'expo-file-system';
 import {Platform} from 'react-native';
 import {create} from 'zustand';
 
-import {queryClient} from '@/lib/query-client';
-import {ApiError, apiRequest, setTokenGetter, type LoginResponse, type User} from '@/services/api';
+import {clearPersistedQueryCache, restoreQueryCache} from '@/lib/query-client';
+import {ApiError, apiRequest, setTokenGetter, setUnauthorizedHandler, type LoginResponse, type User} from '@/services/api';
 import {secureStorage} from '@/storage/secure-storage';
 
 const TOKEN_KEY = 'jars.auth.token';
+const USER_CACHE_KEY = 'jars.auth.user';
+const isWeb = Platform.OS === 'web';
 
 type AuthState = {
     /** True until the saved token has been checked on app start. */
@@ -17,6 +20,8 @@ type AuthState = {
     restore: () => Promise<void>;
     signIn: (username: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
+    /** Clear local session without calling /auth/logout (e.g. on 401 Unauthorized). */
+    invalidateSession: () => Promise<void>;
     /** Reload the user (roles, modules) from the server. */
     refreshUser: () => Promise<void>;
 };
@@ -26,16 +31,59 @@ function deviceName(): string {
     return `JARS Mobile - ${name}`.slice(0, 100);
 }
 
-function isAuthError(e: unknown): boolean {
+/** On /auth/me, 401 means invalid/expired token and 403 means inactive/roleless account. */
+function isSessionInvalidError(e: unknown): boolean {
     return e instanceof ApiError && (e.status === 401 || e.status === 403);
+}
+
+function userCacheFile(): File {
+    return new File(Paths.document, 'auth-user.json');
+}
+
+async function readCachedUser(): Promise<User | null> {
+    try {
+        if (isWeb) {
+            const raw = globalThis.localStorage?.getItem(USER_CACHE_KEY);
+            return raw ? (JSON.parse(raw) as User) : null;
+        }
+        const file = userCacheFile();
+        return file.exists ? (JSON.parse(await file.text()) as User) : null;
+    } catch {
+        return null;
+    }
+}
+
+async function writeCachedUser(user: User): Promise<void> {
+    try {
+        if (isWeb) {
+            globalThis.localStorage?.setItem(USER_CACHE_KEY, JSON.stringify(user));
+            return;
+        }
+        const file = userCacheFile();
+        if (!file.exists) file.create();
+        await file.write(JSON.stringify(user));
+    } catch {
+        // Non-fatal: offline fallback simply will not be available.
+    }
+}
+
+async function deleteCachedUser(): Promise<void> {
+    try {
+        if (isWeb) {
+            globalThis.localStorage?.removeItem(USER_CACHE_KEY);
+            return;
+        }
+        const file = userCacheFile();
+        if (file.exists) file.delete();
+    } catch {
+        // Already gone.
+    }
 }
 
 export const useAuth = create<AuthState>()((set, get) => {
     async function clearSession() {
-        await secureStorage.remove(TOKEN_KEY);
+        await Promise.all([secureStorage.remove(TOKEN_KEY), deleteCachedUser(), clearPersistedQueryCache()]);
         set({token: null, user: null});
-        // Drop cached server data, so the next user never sees the previous user's data.
-        queryClient.clear();
     }
 
     return {
@@ -48,12 +96,23 @@ export const useAuth = create<AuthState>()((set, get) => {
                 const saved = await secureStorage.get(TOKEN_KEY);
                 if (!saved) return;
 
-                const res = await apiRequest<{ data: User }>('/auth/me', {token: saved});
-                set({token: saved, user: res.data});
-            } catch (e) {
-                // Expired/revoked token or deactivated account: back to login.
-                // Offline: also back to login, since nothing works without the server.
-                if (isAuthError(e)) await secureStorage.remove(TOKEN_KEY);
+                try {
+                    const res = await apiRequest<{ data: User }>('/auth/me', {token: saved});
+                    await writeCachedUser(res.data);
+                    await restoreQueryCache(res.data.id);
+                    set({token: saved, user: res.data});
+                } catch (e) {
+                    if (isSessionInvalidError(e)) {
+                        await clearSession();
+                        return;
+                    }
+                    // Offline or transient server error: restore last known user and cached queries.
+                    const cachedUser = await readCachedUser();
+                    if (cachedUser) {
+                        await restoreQueryCache(cachedUser.id);
+                        set({token: saved, user: cachedUser});
+                    }
+                }
             } finally {
                 set({isLoading: false});
             }
@@ -64,7 +123,11 @@ export const useAuth = create<AuthState>()((set, get) => {
                 method: 'POST',
                 body: {username: username.trim(), password, device_name: deviceName()},
             });
-            await secureStorage.set(TOKEN_KEY, res.token);
+            await Promise.all([
+                secureStorage.set(TOKEN_KEY, res.token),
+                writeCachedUser(res.user),
+                restoreQueryCache(res.user.id),
+            ]);
             set({token: res.token, user: res.user});
         },
 
@@ -77,13 +140,18 @@ export const useAuth = create<AuthState>()((set, get) => {
             await clearSession();
         },
 
+        invalidateSession: async () => {
+            await clearSession();
+        },
+
         refreshUser: async () => {
             if (!get().token) return;
             try {
                 const res = await apiRequest<{ data: User }>('/auth/me');
+                await writeCachedUser(res.data);
                 set({user: res.data});
             } catch (e) {
-                if (isAuthError(e)) {
+                if (isSessionInvalidError(e)) {
                     await clearSession();
                     return;
                 }
@@ -93,5 +161,6 @@ export const useAuth = create<AuthState>()((set, get) => {
     };
 });
 
-// Every request through the axios client sends the signed-in token.
+// Every request through the axios client sends the signed-in token and clears the session on 401.
 setTokenGetter(() => useAuth.getState().token);
+setUnauthorizedHandler(() => useAuth.getState().invalidateSession());

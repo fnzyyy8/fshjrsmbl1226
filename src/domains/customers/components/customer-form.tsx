@@ -1,6 +1,6 @@
 import {useQueryClient} from '@tanstack/react-query';
 import {router} from 'expo-router';
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-controller';
 
@@ -78,7 +78,22 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
     const form = useForm<CustomerFormValues>({defaultValues});
     const [formError, setFormError] = useState<string | null>(null);
 
-    const {data: projects = []} = useProjects();
+    const {data: fetchedProjects = []} = useProjects();
+    // Offline cold start before /projects is cached: fall back to projects embedded in the auth user payload.
+    const projects = useMemo(
+        () =>
+            fetchedProjects.length > 0
+                ? fetchedProjects
+                : (user?.projects ?? []).map((p) => ({
+                      id: p.id,
+                      nama_proyek: p.nama_proyek,
+                      kode_proyek: null,
+                      nomor_spk: null,
+                      tanggal_mulai: null,
+                      tanggal_selesai: null,
+                  })),
+        [fetchedProjects, user?.projects],
+    );
     const [projectId, provinsi, kota, kecamatan, kelurahan] = useWatch({
         control: form.control,
         name: ['project_id', 'provinsi', 'kota_kabupaten', 'kecamatan', 'kelurahan'],
