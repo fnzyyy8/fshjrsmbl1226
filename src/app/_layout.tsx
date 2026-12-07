@@ -1,5 +1,6 @@
 // JS stack (not the native one): its header is the same component the drawer pages use,
 // so form screens and module pages get the same header height and title size.
+import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import {Stack} from 'expo-router/js-stack';
 import * as SplashScreen from 'expo-splash-screen';
 import {StatusBar} from 'expo-status-bar';
@@ -43,6 +44,9 @@ function RootNavigator() {
                 headerStyle: {backgroundColor: Brand.navy},
                 headerTitleStyle: {fontWeight: '600'},
                 cardStyle: {backgroundColor: Brand.slate50},
+                headerBackImage: ({tintColor}) => (
+                    <FontAwesome6 name="arrow-left" size={20} color={tintColor}/>
+                ),
             }}>
             {/* Signed out: only the login screen exists */}
             <Stack.Protected guard={!user}>
