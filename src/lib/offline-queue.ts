@@ -42,7 +42,14 @@ export type QueueItem = {
 
 export type NewQueueItem = Pick<QueueItem, 'label' | 'method' | 'path' | 'fields' | 'files'>;
 
-export type SyncResult = { sent: number; failed: number; stoppedBy: 'offline' | 'auth' | 'server' | null };
+export type SyncResult = { sent: number; failed: number; stoppedBy: 'offline' | 'auth' | 'rate_limit' | 'server' | null };
+
+function createItemId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 // ---------- Persistence ----------
 
@@ -129,9 +136,9 @@ export const offlineQueue = {
   },
 
   /** Save a request to send later. Photos are copied into the app's private folder. */
-  async enqueue(userId: number, req: NewQueueItem): Promise<QueueItem> {
+  async enqueue(userId: number, req: NewQueueItem, existingId?: string): Promise<QueueItem> {
     await ensureLoaded();
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const id = existingId ?? createItemId();
 
     const files: QueuedFile[] = [];
     for (const [i, f] of req.files.entries()) {
@@ -198,13 +205,16 @@ function toBody(item: QueueItem): FormData | Record<string, string> | undefined 
 function send<T>(item: QueueItem, token: string): Promise<T> {
   const body = toBody(item);
   const spoofed = item.method === 'PUT' && body instanceof FormData;
-  return apiRequest<T>(item.path, { method: spoofed ? 'POST' : item.method, token, body });
+  const headers = item.method === 'POST' ? { 'Idempotency-Key': item.id } : undefined;
+  return apiRequest<T>(item.path, { method: spoofed ? 'POST' : item.method, token, body, headers });
 }
+
+type TokenSource = string | (() => string | null);
 
 let flushing: Promise<SyncResult> | null = null;
 
 /** Send the user's pending items, oldest first. Safe to call often: runs one at a time. */
-function flush(token: string, userId: number): Promise<SyncResult> {
+function flush(token: TokenSource, userId: number): Promise<SyncResult> {
   if (!flushing) {
     flushing = run(token, userId).finally(() => {
       flushing = null;
@@ -215,11 +225,14 @@ function flush(token: string, userId: number): Promise<SyncResult> {
   return flushing;
 }
 
-async function run(token: string, userId: number): Promise<SyncResult> {
+async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult> {
   await ensureLoaded();
   const result: SyncResult = { sent: 0, failed: 0, stoppedBy: null };
 
   for (const item of items.filter((i) => i.userId === userId && i.status === 'pending')) {
+    const token = typeof tokenSource === 'function' ? tokenSource() : tokenSource;
+    if (!token) return { ...result, stoppedBy: 'auth' };
+
     try {
       await send(item, token);
       deleteFiles(item);
@@ -233,11 +246,13 @@ async function run(token: string, userId: number): Promise<SyncResult> {
 
       // Deleting something that is already gone (e.g. deleted on the web meanwhile) is done.
       if (status === 404 && item.method === 'DELETE') {
+        deleteFiles(item);
         await save(items.filter((i) => i.id !== item.id));
         result.sent++;
         continue;
       }
-      if (status === 401 || status === 403 || status === 429) return { ...result, stoppedBy: 'auth' };
+      if (status === 401 || status === 403) return { ...result, stoppedBy: 'auth' };
+      if (status === 429) return { ...result, stoppedBy: 'rate_limit' };
 
       const isServerError = status >= 500;
       await save(
@@ -264,9 +279,10 @@ export async function sendOrQueue<T>(
   userId: number,
   req: NewQueueItem,
 ): Promise<{ queued: false; data: T } | { queued: true; item: QueueItem }> {
+  const id = createItemId();
   const probe: QueueItem = {
     ...req,
-    id: 'direct',
+    id,
     userId,
     createdAt: '',
     attempts: 0,
@@ -279,7 +295,7 @@ export async function sendOrQueue<T>(
   } catch (e) {
     // Only a missing connection goes to the outbox; validation errors go back to the form.
     if (e instanceof ApiError && e.status === 0) {
-      return { queued: true, item: await offlineQueue.enqueue(userId, req) };
+      return { queued: true, item: await offlineQueue.enqueue(userId, req, id) };
     }
     throw e;
   }

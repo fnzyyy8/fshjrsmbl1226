@@ -16,7 +16,7 @@ export function useCustomers(search = '') {
 
     return useInfiniteQuery({
         queryKey: customerKeys.list(search),
-        queryFn: ({pageParam}) => fetchCustomers(pageParam, search),
+        queryFn: ({pageParam, signal}) => fetchCustomers(pageParam, search, signal),
         initialPageParam: 1,
         getNextPageParam: (last) => (last.current_page < last.last_page ? last.current_page + 1 : undefined),
         enabled: !!token,
@@ -28,7 +28,7 @@ export function useCustomer(reffId: string) {
 
     return useQuery({
         queryKey: customerKeys.detail(reffId),
-        queryFn: () => fetchCustomer(reffId),
+        queryFn: ({signal}) => fetchCustomer(reffId, signal),
         enabled: !!token && reffId !== '',
     });
 }
@@ -39,7 +39,7 @@ export function useProjectRegions(projectId: number | null) {
 
     return useQuery({
         queryKey: ['projects', 'regions', projectId],
-        queryFn: () => fetchProjectRegions(projectId as number),
+        queryFn: ({signal}) => fetchProjectRegions(projectId as number, signal),
         enabled: !!token && !!projectId,
     });
 }

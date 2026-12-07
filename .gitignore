@@ -58,3 +58,10 @@ example
 # generated native folders
 /ios
 /android
+
+# docs
+/docs
+
+# local AI assistant instructions (not committed)
+/CLAUDE.md
+/AGENTS.md
