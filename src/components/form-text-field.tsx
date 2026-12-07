@@ -1,0 +1,49 @@
+import type {ComponentProps} from 'react';
+import {Controller, type Control, type FieldValues, type Path, type RegisterOptions} from 'react-hook-form';
+
+import {
+    FormControl,
+    FormControlError,
+    FormControlErrorText,
+    FormControlLabel,
+    FormControlLabelText,
+} from '@/components/ui/form-control';
+import {Input, InputField} from '@/components/ui/input';
+
+type Props<T extends FieldValues> = Omit<
+    ComponentProps<typeof InputField>,
+    'value' | 'defaultValue' | 'onChangeText' | 'onBlur'
+> & {
+    control: Control<T>;
+    name: Path<T>;
+    label: string;
+    rules?: RegisterOptions<T, Path<T>>;
+};
+
+/**
+ * gluestack Input connected to react-hook-form: label, value, change, blur and error message in one line.
+ *
+ *   <FormTextField control={form.control} name="nama_proyek" label="Nama Proyek *" rules={{required: 'Wajib diisi'}}/>
+ */
+export function FormTextField<T extends FieldValues>({control, name, label, rules, ...input}: Props<T>) {
+    return (
+        <Controller
+            control={control}
+            name={name}
+            rules={rules}
+            render={({field: {onChange, onBlur, value}, fieldState: {error}}) => (
+                <FormControl isInvalid={!!error}>
+                    <FormControlLabel>
+                        <FormControlLabelText className="text-slate-700">{label}</FormControlLabelText>
+                    </FormControlLabel>
+                    <Input className="border-slate-300 bg-white dark:bg-white">
+                        <InputField className="text-slate-900 placeholder:text-slate-400" {...input} value={value ?? ''} onChangeText={onChange} onBlur={onBlur}/>
+                    </Input>
+                    <FormControlError>
+                        <FormControlErrorText className="text-red-600">{error?.message}</FormControlErrorText>
+                    </FormControlError>
+                </FormControl>
+            )}
+        />
+    );
+}

@@ -1,18 +1,78 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+// JS stack (not the native one): its header is the same component the drawer pages use,
+// so form screens and module pages get the same header height and title size.
+import {Stack} from 'expo-router/js-stack';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import {StatusBar} from 'expo-status-bar';
+import {useEffect, useState} from 'react';
+import {View} from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import {AppLoading} from '@/components/app-loading';
+import {AppProviders} from '@/components/app-providers';
+import {Brand} from '@/constants/brand';
+import {useAuth} from '@/stores/auth';
+import '../../global.css'
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
-  );
+/** Keep the loading screen up at least this long, so the logo does not just flash by. */
+const MIN_LOADING_MS = 1200;
+
+function RootNavigator() {
+    const {isLoading, user} = useAuth();
+    const [minTimePassed, setMinTimePassed] = useState(false);
+
+    // Check the token saved on the device once, on app start.
+    useEffect(() => {
+        useAuth.getState().restore();
+    }, []);
+
+    useEffect(() => {
+        // The in-app loading screen takes over from the native splash, which looks the same.
+        SplashScreen.hideAsync();
+        const timer = setTimeout(() => setMinTimePassed(true), MIN_LOADING_MS);
+        return () => clearTimeout(timer);
+    }, []);
+
+    // While the saved session is checked.
+    if (isLoading || !minTimePassed) return <AppLoading/>;
+
+    return (
+        <Stack
+            screenOptions={{
+                headerTintColor: Brand.white,
+                headerStyle: {backgroundColor: Brand.navy},
+                headerTitleStyle: {fontWeight: '600'},
+                cardStyle: {backgroundColor: Brand.slate50},
+            }}>
+            {/* Signed out: only the login screen exists */}
+            <Stack.Protected guard={!user}>
+                <Stack.Screen name="login" options={{headerShown: false}}/>
+            </Stack.Protected>
+
+            {/* Signed in */}
+            <Stack.Protected guard={!!user}>
+                {/* Screens with the sidebar */}
+                <Stack.Screen name="(app)" options={{headerShown: false}}/>
+                <Stack.Screen name="module/[key]" options={{title: 'Modul'}}/>
+                <Stack.Screen name="projects/create" options={{title: 'Tambah Proyek'}}/>
+                <Stack.Screen name="projects/edit/[id]" options={{title: 'Edit Proyek'}}/>
+                <Stack.Screen name="customers/create" options={{title: 'Tambah Calon Pelanggan'}}/>
+                <Stack.Screen name="customers/[reff]" options={{title: 'Detail Pelanggan'}}/>
+                <Stack.Screen name="customers/edit/[reff]" options={{title: 'Edit Pelanggan'}}/>
+            </Stack.Protected>
+        </Stack>
+    );
+}
+
+export default function RootLayout() {
+    return (
+        <AppProviders>
+            {/* Navy behind everything: the strip under the status bar (battery, clock) is never
+                left white, it always matches the header. Screens draw their own background on top. */}
+            <View style={{flex: 1, backgroundColor: Brand.navy}}>
+                <StatusBar style="light"/>
+                <RootNavigator/>
+            </View>
+        </AppProviders>
+    );
 }

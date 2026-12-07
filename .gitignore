@@ -3,6 +3,23 @@
 # dependencies
 node_modules/
 
+#Idea Setup
+.idea/
+
+#Env
+.env
+.env.*
+!.env.example
+
+#Keystore And Artifact
+*.keystore
+*.apk
+*.aab
+*.ipa
+credential.json
+
+
+
 # Expo
 .expo/
 dist/

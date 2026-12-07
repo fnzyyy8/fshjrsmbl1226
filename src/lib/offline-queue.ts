@@ -1,0 +1,286 @@
+import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
+
+import { ApiError, apiRequest } from '@/services/api';
+
+/**
+ * Offline outbox: requests (form fields + photos) saved on the device while there
+ * is no connection, sent in order as soon as the server can be reached again.
+ *
+ * - Stored in the app's private folder (no storage permission needed); survives app restarts.
+ * - Photos are copied into that folder, so deleting them from the gallery does not lose them.
+ * - Each item belongs to the user who made it and is only sent with that user's token.
+ * - Items are sent oldest first and sending stops at the first network/server error,
+ *   so a customer is always created before the SK that depends on it.
+ * - A request the server rejects (validation, duplicate) is kept as "failed" for the
+ *   user to retry or delete; it does not block the rest of the queue.
+ */
+
+export type QueuedFile = {
+  /** Form field name, e.g. "file" or "photos[pneumatic_start]". */
+  field: string;
+  uri: string;
+  name: string;
+  type: string;
+};
+
+export type QueueItem = {
+  id: string;
+  userId: number;
+  /** Shown to the user, e.g. "SK 900005 – foto pneumatic start". */
+  label: string;
+  method: 'POST' | 'PUT' | 'DELETE';
+  /** API path under /api/v1, e.g. "/sk". */
+  path: string;
+  fields: Record<string, string>;
+  files: QueuedFile[];
+  createdAt: string;
+  attempts: number;
+  status: 'pending' | 'failed';
+  lastError: string | null;
+};
+
+export type NewQueueItem = Pick<QueueItem, 'label' | 'method' | 'path' | 'fields' | 'files'>;
+
+export type SyncResult = { sent: number; failed: number; stoppedBy: 'offline' | 'auth' | 'server' | null };
+
+// ---------- Persistence ----------
+
+const isWeb = Platform.OS === 'web';
+const WEB_KEY = 'jars.offline.queue';
+
+function queueDir(): Directory {
+  const dir = new Directory(Paths.document, 'offline-queue');
+  dir.create({ idempotent: true, intermediates: true });
+  return dir;
+}
+
+async function readItems(): Promise<QueueItem[]> {
+  try {
+    if (isWeb) return JSON.parse(globalThis.localStorage?.getItem(WEB_KEY) ?? '[]');
+    const index = new File(queueDir(), 'queue.json');
+    return index.exists ? JSON.parse(await index.text()) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeItems(next: QueueItem[]): Promise<void> {
+  if (isWeb) {
+    globalThis.localStorage?.setItem(WEB_KEY, JSON.stringify(next));
+    return;
+  }
+  const index = new File(queueDir(), 'queue.json');
+  if (!index.exists) index.create();
+  await index.write(JSON.stringify(next));
+}
+
+function deleteFiles(item: QueueItem): void {
+  if (isWeb) return;
+  for (const f of item.files) {
+    try {
+      const file = new File(f.uri);
+      if (file.exists) file.delete();
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+// ---------- In-memory state + subscribers (for React) ----------
+
+let items: QueueItem[] = [];
+let loaded: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((l) => l());
+}
+
+function ensureLoaded(): Promise<void> {
+  loaded ??= readItems().then((saved) => {
+    items = saved;
+    emit();
+  });
+  return loaded;
+}
+
+async function save(next: QueueItem[]) {
+  items = next;
+  emit();
+  await writeItems(next);
+}
+
+export const offlineQueue = {
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    ensureLoaded();
+    return () => listeners.delete(listener);
+  },
+
+  /** Current items (stable reference until the queue changes). */
+  snapshot(): QueueItem[] {
+    return items;
+  },
+
+  /** True while the outbox is being sent. */
+  isSyncing(): boolean {
+    return flushing !== null;
+  },
+
+  /** Save a request to send later. Photos are copied into the app's private folder. */
+  async enqueue(userId: number, req: NewQueueItem): Promise<QueueItem> {
+    await ensureLoaded();
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const files: QueuedFile[] = [];
+    for (const [i, f] of req.files.entries()) {
+      if (isWeb) {
+        files.push(f);
+        continue;
+      }
+      const ext = f.name.includes('.') ? f.name.split('.').pop() : 'jpg';
+      const copy = new File(queueDir(), `${id}-${i}.${ext}`);
+      await new File(f.uri).copy(copy);
+      files.push({ ...f, uri: copy.uri });
+    }
+
+    const item: QueueItem = {
+      ...req,
+      id,
+      userId,
+      files,
+      createdAt: new Date().toISOString(),
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+    };
+    await save([...items, item]);
+    return item;
+  },
+
+  async remove(id: string): Promise<void> {
+    await ensureLoaded();
+    const item = items.find((i) => i.id === id);
+    if (item) deleteFiles(item);
+    await save(items.filter((i) => i.id !== id));
+  },
+
+  /** Put a failed item back in line. */
+  async retry(id: string): Promise<void> {
+    await ensureLoaded();
+    await save(items.map((i) => (i.id === id ? { ...i, status: 'pending', lastError: null } : i)));
+  },
+
+  flush,
+};
+
+// ---------- Sending ----------
+
+function toBody(item: QueueItem): FormData | Record<string, string> | undefined {
+  if (item.method === 'DELETE') return undefined;
+  // Keys like "regions[0][provinsi]" only become arrays in Laravel when sent as form data, not JSON.
+  const hasArrayKeys = Object.keys(item.fields).some((k) => k.includes('['));
+  if (item.files.length === 0 && !hasArrayKeys) return item.fields;
+
+  const form = new FormData();
+  for (const [k, v] of Object.entries(item.fields)) form.append(k, v);
+  for (const f of item.files) {
+    // React Native's FormData takes a { uri, name, type } object for files.
+    form.append(f.field, { uri: f.uri, name: f.name, type: f.type } as unknown as Blob);
+  }
+  // PHP only reads form data on POST: a PUT goes as POST + _method=PUT (Laravel method spoofing).
+  if (item.method === 'PUT') form.append('_method', 'PUT');
+  return form;
+}
+
+/** Sends the item; a PUT with form data goes as POST (see toBody). */
+function send<T>(item: QueueItem, token: string): Promise<T> {
+  const body = toBody(item);
+  const spoofed = item.method === 'PUT' && body instanceof FormData;
+  return apiRequest<T>(item.path, { method: spoofed ? 'POST' : item.method, token, body });
+}
+
+let flushing: Promise<SyncResult> | null = null;
+
+/** Send the user's pending items, oldest first. Safe to call often: runs one at a time. */
+function flush(token: string, userId: number): Promise<SyncResult> {
+  if (!flushing) {
+    flushing = run(token, userId).finally(() => {
+      flushing = null;
+      emit();
+    });
+    emit();
+  }
+  return flushing;
+}
+
+async function run(token: string, userId: number): Promise<SyncResult> {
+  await ensureLoaded();
+  const result: SyncResult = { sent: 0, failed: 0, stoppedBy: null };
+
+  for (const item of items.filter((i) => i.userId === userId && i.status === 'pending')) {
+    try {
+      await send(item, token);
+      deleteFiles(item);
+      await save(items.filter((i) => i.id !== item.id));
+      result.sent++;
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      const message = e instanceof Error ? e.message : 'Gagal mengirim.';
+
+      if (status === 0) return { ...result, stoppedBy: 'offline' };
+
+      // Deleting something that is already gone (e.g. deleted on the web meanwhile) is done.
+      if (status === 404 && item.method === 'DELETE') {
+        await save(items.filter((i) => i.id !== item.id));
+        result.sent++;
+        continue;
+      }
+      if (status === 401 || status === 403 || status === 429) return { ...result, stoppedBy: 'auth' };
+
+      const isServerError = status >= 500;
+      await save(
+        items.map((i) =>
+          i.id === item.id
+            ? { ...i, attempts: i.attempts + 1, lastError: message, status: isServerError ? 'pending' : 'failed' }
+            : i,
+        ),
+      );
+      if (isServerError) return { ...result, stoppedBy: 'server' };
+      result.failed++;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Send now when possible, otherwise keep it in the outbox.
+ * Returns the server response, or { queued: true } when it was saved for later.
+ */
+export async function sendOrQueue<T>(
+  token: string,
+  userId: number,
+  req: NewQueueItem,
+): Promise<{ queued: false; data: T } | { queued: true; item: QueueItem }> {
+  const probe: QueueItem = {
+    ...req,
+    id: 'direct',
+    userId,
+    createdAt: '',
+    attempts: 0,
+    status: 'pending',
+    lastError: null,
+  };
+  try {
+    const data = await send<T>(probe, token);
+    return { queued: false, data };
+  } catch (e) {
+    // Only a missing connection goes to the outbox; validation errors go back to the form.
+    if (e instanceof ApiError && e.status === 0) {
+      return { queued: true, item: await offlineQueue.enqueue(userId, req) };
+    }
+    throw e;
+  }
+}
