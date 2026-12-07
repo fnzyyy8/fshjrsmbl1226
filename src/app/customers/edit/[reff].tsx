@@ -52,7 +52,7 @@ export default function EditCustomerScreen() {
         <CustomerForm
             key={customer.reff_id_pelanggan}
             defaultValues={toFormValues(customer)}
-            toRequest={(values) => updateCustomerRequest(customer.reff_id_pelanggan, values)}
+            toRequest={(values) => updateCustomerRequest(customer.reff_id_pelanggan, values, customer.updated_at)}
             successMessage="Data pelanggan berhasil diperbarui."
             lockReffId
         />

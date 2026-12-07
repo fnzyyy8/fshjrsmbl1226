@@ -20,6 +20,7 @@ export type ProjectRegion = {
 export type ProjectDetail = Project & {
     has_padukuhan_detail: boolean;
     regions: ProjectRegion[];
+    updated_at?: string | null;
 };
 
 /** Values of the "Tambah/Edit Proyek" form. Dates are 'YYYY-MM-DD', or '' when empty. */

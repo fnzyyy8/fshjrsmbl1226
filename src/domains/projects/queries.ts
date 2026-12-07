@@ -15,7 +15,7 @@ export function useProjects() {
 
     return useQuery({
         queryKey: projectKeys.list(),
-        queryFn: () => fetchProjects(),
+        queryFn: ({signal}) => fetchProjects(signal),
         enabled: !!token,
     });
 }
@@ -26,7 +26,7 @@ export function useProject(id: number) {
 
     return useQuery({
         queryKey: projectKeys.detail(id),
-        queryFn: () => fetchProject(id),
+        queryFn: ({signal}) => fetchProject(id, signal),
         enabled: !!token && id > 0,
         // Always load fresh data before editing.
         staleTime: 0,

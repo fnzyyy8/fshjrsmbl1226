@@ -8,27 +8,49 @@ import type {
 } from "@/domains/customers/types";
 
 /** The signed-in token is attached by the axios client in src/services/api.ts. */
-export async function fetchCustomers(page = 1, search = '') {
-    let path = `/customers?page=${page}&per_page=20`;
+export async function fetchCustomers(page = 1, search = '', signal?: AbortSignal) {
+    const trimmedSearch = search.trim();
+    const res = await apiRequest<{ success: boolean, data: Paginated<CustomerListItem> }>('/customers', {
+        params: {
+            page,
+            per_page: 20,
+            ...(trimmedSearch ? {search: trimmedSearch} : {}),
+        },
+        signal,
+    });
 
-    if (search.trim()) path += `&search=${encodeURIComponent(search.trim())}`;
-
-    const res = await apiRequest<{ success: boolean, data: Paginated<CustomerListItem> }>(path);
-
-    return res.data
+    return res.data;
 }
 
-export async function fetchCustomer(reffId: string) {
-    const res = await apiRequest<{ success: boolean, data: CustomerDetail }>(`/customers/${encodeURIComponent(reffId)}`);
+export async function fetchCustomer(reffId: string, signal?: AbortSignal) {
+    const res = await apiRequest<{ success: boolean, data: CustomerDetail }>(
+        `/customers/${encodeURIComponent(reffId)}`,
+        {signal},
+    );
 
     return res.data;
 }
 
 /** Coverage areas of a project, for the region pickers. */
-export async function fetchProjectRegions(projectId: number) {
-    const res = await apiRequest<{ success: boolean, data: ProjectRegions }>(`/projects/${projectId}/regions`);
+export async function fetchProjectRegions(projectId: number, signal?: AbortSignal) {
+    const res = await apiRequest<{ success: boolean, data: ProjectRegions }>(
+        `/projects/${projectId}/regions`,
+        {signal},
+    );
 
     return res.data;
+}
+
+/**
+ * Normalizes Reff ID to match the server (`App\Helpers\ReffIdHelper::normalize`):
+ * trim, uppercase, and zero-pad purely numeric IDs to 8 digits.
+ */
+export function normalizeReffId(raw: string): string {
+    const upper = raw.trim().toUpperCase();
+    if (/^\d+$/.test(upper) && upper.length < 8) {
+        return upper.padStart(8, '0');
+    }
+    return upper;
 }
 
 /** Form values → request fields; empty optional fields are left out. */
@@ -38,8 +60,9 @@ function toFields(values: CustomerFormValues): Record<string, string> {
         const trimmed = value.trim();
         if (trimmed !== '') fields[key] = trimmed;
     }
-    // The server only accepts upper-case reff ids (A-Z, 0-9).
-    if (fields.reff_id_pelanggan) fields.reff_id_pelanggan = fields.reff_id_pelanggan.toUpperCase();
+    if (fields.reff_id_pelanggan) {
+        fields.reff_id_pelanggan = normalizeReffId(fields.reff_id_pelanggan);
+    }
 
     return fields;
 }
@@ -62,10 +85,18 @@ export function createCustomerRequest(values: CustomerFormValues): NewQueueItem 
 }
 
 /** PUT /customers/{reff}. The reff id itself is not changed from the app. */
-export function updateCustomerRequest(reffId: string, values: CustomerFormValues): NewQueueItem {
-    const fields: Record<string, string> = {...toFields(values), reff_id_pelanggan: reffId};
+export function updateCustomerRequest(
+    reffId: string,
+    values: CustomerFormValues,
+    expectedUpdatedAt?: string | null,
+): NewQueueItem {
+    const fields: Record<string, string> = {
+        ...toFields(values),
+        reff_id_pelanggan: normalizeReffId(reffId),
+        ...(expectedUpdatedAt ? {expected_updated_at: expectedUpdatedAt} : {}),
+    };
     return {
-        label: `Edit pelanggan ${reffId} – ${fields.nama_pelanggan}`,
+        label: `Edit pelanggan ${fields.reff_id_pelanggan} – ${fields.nama_pelanggan}`,
         method: 'PUT',
         path: `/customers/${encodeURIComponent(reffId)}`,
         fields,

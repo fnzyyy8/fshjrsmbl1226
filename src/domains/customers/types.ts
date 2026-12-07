@@ -24,6 +24,7 @@ export type CustomerDetail = CustomerListItem & {
     validation_notes: string | null;
     validated_at: string | null;
     tanggal_registrasi: string | null;
+    updated_at?: string | null;
 };
 
 /** Values of the "Tambah/Edit Calon Pelanggan" form ('' = empty). */

@@ -50,7 +50,7 @@ export default function EditProjectScreen() {
             // Fresh form when another project is opened.
             key={project.id}
             defaultValues={toFormValues(project)}
-            toRequest={(values) => updateProjectRequest(project.id, values)}
+            toRequest={(values) => updateProjectRequest(project.id, values, project.updated_at)}
             successMessage="Proyek berhasil diperbarui."
             showPadukuhan={project.has_padukuhan_detail}
         />

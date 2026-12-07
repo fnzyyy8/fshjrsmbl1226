@@ -3,14 +3,14 @@ import {apiRequest} from "@/services/api";
 import type {Project, ProjectDetail, ProjectFormValues} from "@/domains/projects/types";
 
 /** The signed-in token is attached by the axios client in src/services/api.ts. */
-export async function fetchProjects() {
-    const res = await apiRequest<{ success: boolean, data: Project[] }>('/projects')
+export async function fetchProjects(signal?: AbortSignal) {
+    const res = await apiRequest<{ success: boolean, data: Project[] }>('/projects', {signal});
 
     return res.data;
 }
 
-export async function fetchProject(id: number) {
-    const res = await apiRequest<{ success: boolean, data: ProjectDetail }>(`/projects/${id}`)
+export async function fetchProject(id: number, signal?: AbortSignal) {
+    const res = await apiRequest<{ success: boolean, data: ProjectDetail }>(`/projects/${id}`, {signal});
 
     return res.data;
 }
@@ -53,8 +53,16 @@ export function createProjectRequest(values: ProjectFormValues): NewQueueItem {
 }
 
 /** PUT /projects/{id}. SPK documents and other web-only settings are left as they are. */
-export function updateProjectRequest(id: number, values: ProjectFormValues): NewQueueItem {
-    return {label: `Edit proyek ${labelOf(values)}`, method: 'PUT', path: `/projects/${id}`, fields: toFields(values), files: []};
+export function updateProjectRequest(
+    id: number,
+    values: ProjectFormValues,
+    expectedUpdatedAt?: string | null,
+): NewQueueItem {
+    const fields = {
+        ...toFields(values),
+        ...(expectedUpdatedAt ? {expected_updated_at: expectedUpdatedAt} : {}),
+    };
+    return {label: `Edit proyek ${labelOf(values)}`, method: 'PUT', path: `/projects/${id}`, fields, files: []};
 }
 
 /** DELETE /projects/{id} */
