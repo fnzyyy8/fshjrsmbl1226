@@ -227,12 +227,16 @@ export type User = {
     projects: { id: number; nama_proyek: string }[];
 };
 
+/** POST /auth/login: the standard { success, message, data } shape, token and user inside data. */
 export type LoginResponse = {
     success: true;
-    token: string;
-    token_type: 'Bearer';
-    expires_at: string | null;
-    user: User;
+    message: string | null;
+    data: {
+        token: string;
+        token_type: 'Bearer';
+        expires_at: string | null;
+        user: User;
+    };
 };
 
 /** Active announcement from the super admin, shown as a popup. */
