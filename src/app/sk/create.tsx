@@ -10,10 +10,7 @@ import {Text} from "@/components/ui/text";
 import {Button, ButtonText} from "@/components/ui/button";
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 import {Divider} from "@/components/ui/divider";
-import {useState} from "react";
-import {Modal} from "react-native";
-import {StampCamera} from "@/components/camera/stamp-camera";
-import {notify} from "@/lib/dialog";
+import {router} from "expo-router";
 
 
 function Row({label, value}: { label: string, value?: string | null }) {
@@ -28,7 +25,6 @@ function Row({label, value}: { label: string, value?: string | null }) {
 
 export default function CreateSkScreen() {
     const form = useForm<SkFormValues>()
-    const [cameraOpen, setCameraOpen] = useState<boolean>(false)
     return (
         <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
             <VStack space="lg">
@@ -70,7 +66,10 @@ export default function CreateSkScreen() {
                     />
                 </VStack>
                 <Button className="bg-blue-400 flex-1 gap-3"
-                        onPress={() => form.handleSubmit(() => setCameraOpen(true))()}
+                        onPress={() => form.handleSubmit((values) => router.push({
+                            pathname: '/photos/[module]',
+                            params: {module: 'sk', reff: values.reff_id_pelanggan}
+                        }))()}
                 >
                     <ButtonText className="text-slate-100">
                         Lanjutkan
@@ -78,12 +77,6 @@ export default function CreateSkScreen() {
                     <FontAwesome6 name="arrow-right" color="#e2e8f0"/>
                 </Button>
             </VStack>
-            <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
-                <StampCamera onConfirm={(uri => {
-                    setCameraOpen(false)
-                    notify('Foto diambil dummy', uri)
-                })} label="Pneumatic Start"/>
-            </Modal>
         </KeyboardAwareScrollView>
     )
 }
