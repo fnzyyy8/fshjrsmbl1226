@@ -51,6 +51,7 @@ const pattern = (regex: RegExp, message: string, isRequired = false) => ({
     },
 });
 const rules = {
+    // Lower case is fine: normalizeReffId() sends it in upper case, as the server wants /^[A-Z0-9]+$/.
     reff: pattern(/^[A-Za-z0-9]+$/, 'Hanya huruf dan angka, tanpa spasi', true),
     phone: pattern(/^[0-9+\-\s]+$/, 'Hanya angka, spasi, + dan -', true),
     ktp: pattern(/^[0-9]+$/, 'Hanya angka'),
@@ -153,6 +154,8 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
                              rules={isRequired ? required(`${label.replace(' *', '')} wajib dipilih`) : undefined}/>
         ) : (
             <FormTextField control={form.control} name={name} label={label}
+                           // Server limits: 120 for kelurahan / padukuhan, 100 for the others.
+                           maxLength={name === 'kelurahan' || name === 'padukuhan' ? 120 : 100}
                            rules={isRequired ? required(`${label.replace(' *', '')} wajib diisi`) : undefined}/>
         );
 
@@ -169,16 +172,17 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
                                  rules={required('Proyek wajib dipilih')}/>
 
                 <FormTextField control={form.control} name="reff_id_pelanggan" label="Reff ID Pelanggan *"
-                               placeholder="mis. 00123456" autoCapitalize="characters" rules={rules.reff}
+                               placeholder="mis. 00123456" autoCapitalize="characters" rules={rules.reff} maxLength={50}
                                editable={!lockReffId}/>
                 <FormTextField control={form.control} name="nama_pelanggan" label="Nama Pelanggan *"
-                               rules={required('Nama pelanggan wajib diisi')}/>
+                               rules={required('Nama pelanggan wajib diisi')} maxLength={255}/>
                 <FormTextField control={form.control} name="no_telepon" label="No. Telepon *"
-                               placeholder="mis. 0812 3456 7890" keyboardType="phone-pad" rules={rules.phone}/>
+                               placeholder="mis. 0812 3456 7890" keyboardType="phone-pad" rules={rules.phone}
+                               maxLength={20}/>
                 <FormTextField control={form.control} name="no_ktp" label="No. KTP" keyboardType="number-pad"
-                               rules={rules.ktp}/>
+                               rules={rules.ktp} maxLength={20}/>
                 <FormTextField control={form.control} name="email" label="Email" keyboardType="email-address"
-                               autoCapitalize="none" rules={rules.email}/>
+                               autoCapitalize="none" rules={rules.email} maxLength={255}/>
                 <FormSelectField control={form.control} name="jenis_pelanggan" label="Jenis Pelanggan"
                                  options={JENIS_PELANGGAN}/>
 
@@ -187,13 +191,15 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
                     <Text size="sm" className="text-slate-500">Proyek ini belum punya daftar wilayah: isi manual.</Text>
                 )}
                 <FormTextField control={form.control} name="alamat" label="Alamat *" multiline
-                               rules={required('Alamat wajib diisi')}/>
+                               rules={required('Alamat wajib diisi')} maxLength={1000}/>
                 <HStack space="md">
                     <VStack className="flex-1">
-                        <FormTextField control={form.control} name="rt" label="RT" keyboardType="number-pad"/>
+                        <FormTextField control={form.control} name="rt" label="RT" keyboardType="number-pad"
+                                       maxLength={10}/>
                     </VStack>
                     <VStack className="flex-1">
-                        <FormTextField control={form.control} name="rw" label="RW" keyboardType="number-pad"/>
+                        <FormTextField control={form.control} name="rw" label="RW" keyboardType="number-pad"
+                                       maxLength={10}/>
                     </VStack>
                 </HStack>
                 {region('provinsi', 'Provinsi *', options.provinsi,
@@ -203,7 +209,7 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
                 {region('kelurahan', 'Kelurahan *', options.kelurahan, ['padukuhan'], true)}
                 {showPadukuhan && region('padukuhan', 'Padukuhan', options.padukuhan, [], false)}
 
-                <FormTextField control={form.control} name="keterangan" label="Keterangan" multiline/>
+                <FormTextField control={form.control} name="keterangan" label="Keterangan" multiline maxLength={500}/>
 
                 {!!formError && <Text className="text-red-600">{formError}</Text>}
 

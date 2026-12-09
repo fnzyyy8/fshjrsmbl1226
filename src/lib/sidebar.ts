@@ -47,10 +47,10 @@ export function buildSidebar(user: User): SidebarSection[] {
     }
 
     const modules: SidebarItem[] = [];
-    if (has('sk', 'admin', 'super_admin')) {
+    if (has('sk', 'tracer', 'admin', 'super_admin')) {
         modules.push({key: 'sk', label: 'SK Form', icon: 'fire', href: {pathname: '/page/[key]', params: {key: 'sk'}}});
     }
-    if (has('sr', 'admin', 'super_admin')) {
+    if (has('sr', 'tracer', 'admin', 'super_admin')) {
         modules.push({
             key: 'sr',
             label: 'SR Form',
@@ -58,7 +58,7 @@ export function buildSidebar(user: User): SidebarSection[] {
             href: {pathname: '/page/[key]', params: {key: 'sr'}},
         });
     }
-    if (has('gas_in', 'admin', 'super_admin')) {
+    if (has('gas_in', 'tracer', 'admin', 'super_admin')) {
         modules.push({
             key: 'gas_in',
             label: 'Gas In Form',
@@ -78,6 +78,11 @@ export function buildSidebar(user: User): SidebarSection[] {
         })
     }
 
+    // Roles allowed to search customers (validate-reff); the others would always get 403.
+    if (has('sk', 'sr', 'gas_in', 'cgp', 'tracer', 'customer_inputer', 'admin', 'super_admin')) {
+        management.push({key: 'offline', label: 'Data Offline', icon: 'cloud-arrow-up', href: '/offline'});
+    }
+
     const sections: SidebarSection[] = [{items: main}];
     if (modules.length) sections.push({title: 'MODULES', items: modules});
     if (management.length) sections.push({title: 'Management', items: management});
@@ -87,7 +92,7 @@ export function buildSidebar(user: User): SidebarSection[] {
 /** Bottom block of the sidebar, same for every account (as on the web). */
 export const sidebarFooter: SidebarItem[] = [
     {key: 'profile', label: 'My Profile', icon: 'user', href: '/profile'},
-    {key: 'device', label: 'Izin & Data Offline', icon: 'mobile-screen', href: '/device'},
+    {key: 'device', label: 'Izin Aplikasi', icon: 'mobile-screen', href: '/device'},
 ];
 
 /** Readable role label, as on the web: "gas_in" -> "Gas in". */
