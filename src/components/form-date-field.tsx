@@ -40,14 +40,14 @@ function toDateString(date: Date): string {
  *   <FormDateField control={form.control} name="tanggal_mulai" label="Tanggal Mulai"/>
  */
 export function FormDateField<T extends FieldValues>({
-    control,
-    name,
-    label,
-    placeholder = 'Pilih tanggal',
-    rules,
-    minimumDate,
-    maximumDate,
-}: Props<T>) {
+                                                         control,
+                                                         name,
+                                                         label,
+                                                         placeholder = 'Pilih tanggal',
+                                                         rules,
+                                                         minimumDate,
+                                                         maximumDate,
+                                                     }: Props<T>) {
     return (
         <Controller
             control={control}
@@ -67,9 +67,10 @@ export function FormDateField<T extends FieldValues>({
                         minimumDate={minimumDate}
                         maximumDate={maximumDate}
                     >
-                        <DateTimePickerTrigger className="rounded-md border border-slate-300 bg-white dark:bg-white">
-                            <DateTimePickerInput className="text-slate-900 placeholder:text-slate-400"/>
-                            <FontAwesome6 name="calendar" size={16} color="#64748B" style={{marginRight: 12}}/>
+                        <DateTimePickerTrigger size="sm"
+                                               className="rounded-md border border-slate-300 bg-white dark:bg-white px-3">
+                            <DateTimePickerInput className="flex-1 text-slate-900 placeholder:text-slate-400"/>
+                            <FontAwesome6 name="calendar" size={16} color="#64748B"/>
                         </DateTimePickerTrigger>
                     </DateTimePicker>
                     <FormControlError>

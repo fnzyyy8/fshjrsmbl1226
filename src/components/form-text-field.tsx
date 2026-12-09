@@ -20,12 +20,15 @@ type Props<T extends FieldValues> = Omit<
     rules?: RegisterOptions<T, Path<T>>;
 };
 
+
 /**
  * gluestack Input connected to react-hook-form: label, value, change, blur and error message in one line.
  *
  *   <FormTextField control={form.control} name="nama_proyek" label="Nama Proyek *" rules={{required: 'Wajib diisi'}}/>
  */
 export function FormTextField<T extends FieldValues>({control, name, label, rules, ...input}: Props<T>) {
+
+    const multiline = !!input.multiline
     return (
         <Controller
             control={control}
@@ -36,8 +39,12 @@ export function FormTextField<T extends FieldValues>({control, name, label, rule
                     <FormControlLabel>
                         <FormControlLabelText className="text-slate-700">{label}</FormControlLabelText>
                     </FormControlLabel>
-                    <Input className="border-slate-300 bg-white dark:bg-white">
-                        <InputField className="text-slate-900 placeholder:text-slate-400" {...input} value={value ?? ''} onChangeText={onChange} onBlur={onBlur}/>
+                    <Input
+                        className={`border-slate-300 bg-white dark:bg-white ${multiline ? 'h-24 items-start' : ''}`}>
+                        <InputField
+                            className="text-slate-900 placeholder:text-slate-400" {...input} value={value ?? ''}
+                            textAlignVertical={multiline ? 'top' : 'bottom'}
+                            onChangeText={onChange} onBlur={onBlur}/>
                     </Input>
                     <FormControlError>
                         <FormControlErrorText className="text-red-600">{error?.message}</FormControlErrorText>
