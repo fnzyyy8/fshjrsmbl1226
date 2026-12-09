@@ -64,6 +64,12 @@ jobs:
         id: native
         run: bash .github/scripts/native-fingerprint.sh
 
+      # Same version + other native code would let OTA updates reach old APKs without that code.
+      - name: App version raised for new native code?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/check-version-bump.sh "${{ steps.native.outputs.fingerprint }}"
+
       # The generated android/gradle.properties gives Gradle 2 GB, too little to package the APK
       # (OutOfMemoryError in :app:packageRelease). ~/.gradle/gradle.properties wins over it.
       - name: Gradle memory
