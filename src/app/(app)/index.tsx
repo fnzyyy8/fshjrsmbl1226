@@ -1,6 +1,6 @@
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import {router} from 'expo-router';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {
     Alert,
     RefreshControl,
@@ -14,6 +14,11 @@ import {
 import {ModuleCard} from '@/components/module-card';
 import {Brand} from '@/constants/brand';
 import {useAuth} from '@/stores/auth';
+import {inputModuleOf} from '@/domains/modules/config';
+import {hasServerPickers, refreshFieldOptions} from '@/domains/modules/options';
+
+/** Web-only modules not offered in the app (jalur is done on the web). */
+const HIDDEN_MODULES = ['jalur_lowering', 'jalur_joint'];
 
 /** Modules whose form is already in the app open it directly; the others show the module screen. */
 function openModule(key: string) {
@@ -21,8 +26,9 @@ function openModule(key: string) {
         router.push('/customers/create');
         return;
     }
-    if (key === 'sk') {
-        router.push('/sk/create');
+    const inputModule = inputModuleOf(key);
+    if (inputModule) {
+        router.push({pathname: '/create/[module]', params: {module: inputModule}});
         return;
     }
     router.push({pathname: '/module/[key]', params: {key}});
@@ -33,9 +39,17 @@ export default function ModuleMenuScreen() {
     const {width} = useWindowDimensions();
     const [refreshing, setRefreshing] = useState(false);
 
+    // While online, keep the picker choices (SR jenis tapping) saved on the phone for offline forms.
+    useEffect(() => {
+        for (const m of user?.modules ?? []) {
+            const module = inputModuleOf(m.key);
+            if (module && hasServerPickers(module)) refreshFieldOptions(module).catch(() => undefined);
+        }
+    }, [user]);
+
     if (!user) return null;
 
-    const modules = user.modules ?? [];
+    const modules = (user.modules ?? []).filter((m) => !HIDDEN_MODULES.includes(m.key));
     const twoColumns = width >= 640 && modules.length > 1;
     const displayName = user.full_name || user.name;
 

@@ -28,7 +28,7 @@ function parseDate(value: string | null | undefined): Date | undefined {
 }
 
 /** Date → 'YYYY-MM-DD' in local time (toISOString would shift the day by the timezone). */
-function toDateString(date: Date): string {
+export function toDateString(date: Date): string {
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

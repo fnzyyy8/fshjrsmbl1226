@@ -1,7 +1,7 @@
 import {Stack, useLocalSearchParams} from "expo-router";
 import {PHOTO_MODULES, PhotoModule, PhotoSlot} from "@/domains/photos/slots";
 import {Text} from "@/components/ui/text";
-import {Modal, ScrollView} from "react-native";
+import {Alert, Modal, ScrollView} from "react-native";
 import {VStack} from "@/components/ui/vstack";
 import {Card} from "@/components/ui/card";
 import {HStack} from "@/components/ui/hstack";
@@ -13,13 +13,14 @@ import {Button, ButtonText} from "@/components/ui/button";
 import {StampCamera} from "@/components/camera/stamp-camera";
 import * as DocumentPicker from "expo-document-picker";
 import {pdfThumbnail} from "@/domains/photos/pdf-thumbnail";
+import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
 
 
 type SlotFile = { uri: string, pdfName?: string, thumb?: string }
 
 
 export default function PhotosScreen() {
-    const {module: moduleKey, reff} = useLocalSearchParams<{ module: string, reff: string }>()
+    const {module: moduleKey, reff, name} = useLocalSearchParams<{ module: string, reff: string, name: string }>()
 
     const config = PHOTO_MODULES[moduleKey as PhotoModule]
 
@@ -52,11 +53,22 @@ export default function PhotosScreen() {
 
     if (!config) return <Text className={styles.reff}>Module Foto tidak dikenali : {moduleKey}</Text>
 
+    // Last page of the flow: complete = every slot has a file, so the data can be sent; otherwise draft.
+    const complete = config.slots.every((slot) => photos[slot.key])
+
+    function finish() {
+        // TODO step 7: send header + material + photos (sendOrQueue), status draft or submitted.
+        Alert.alert(
+            complete ? 'Kirim Data' : 'Simpan sebagai Draft',
+            'Pengiriman ke server belum tersambung. Data belum disimpan.',
+        )
+    }
+
     return (
         <ScrollView contentContainerStyle={{padding: 16}}>
             <Stack.Screen options={{title: config.title}}/>
             <VStack space="md">
-                <Text className={styles.reff}>Reff ID : {reff}</Text>
+                <CustomerNameCard name={name} reff={reff}/>
                 {
                     config.slots.map((slot) => (
                         <Card key={slot.key} className="p-4">
@@ -117,6 +129,10 @@ export default function PhotosScreen() {
                         </Card>
                     ))
                 }
+                <Button className={complete ? 'mt-2 h-11 bg-green-600' : 'mt-2 h-11 bg-slate-500'} onPress={finish}>
+                    <FontAwesome6 name={complete ? 'paper-plane' : 'floppy-disk'} size={14} color="white"/>
+                    <ButtonText>{complete ? 'Kirim Data' : 'Simpan sebagai Draft'}</ButtonText>
+                </Button>
             </VStack>
             <Modal visible={cameraSlot !== null}
                    animationType="slide"

@@ -67,8 +67,9 @@ function RootNavigator() {
                 <Stack.Screen name="customers/create" options={{title: 'Tambah Calon Pelanggan'}}/>
                 <Stack.Screen name="customers/[reff]" options={{title: 'Detail Pelanggan'}}/>
                 <Stack.Screen name="customers/edit/[reff]" options={{title: 'Edit Pelanggan'}}/>
-                <Stack.Screen name="sk/create" options={{title : 'Tambah SK'}} />
-                <Stack.Screen name="photos/[module]" options={{title : 'Dokumentasi'}} />
+                <Stack.Screen name="create/[module]" options={{title: 'Tambah Data'}}/>
+                <Stack.Screen name="photos/[module]" options={{title: 'Dokumentasi'}}/>
+                <Stack.Screen name="material/[module]" options={{title: 'Material'}}/>
             </Stack.Protected>
         </Stack>
     );

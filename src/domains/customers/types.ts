@@ -70,3 +70,23 @@ export const STATUS_LABEL: Record<string, string> = {
     in_progress: 'Dalam proses',
     batal: 'Ditolak / batal',
 };
+
+export type CustomerModuleStatus = { sk: string | null, sr: string | null, gas_in: string | null };
+
+export type CustomerLookup = {
+    reff_id_pelanggan: string;
+    nama_pelanggan: string | null;
+    status: string | null;
+    no_telepon: string | null;
+    alamat: string | null;
+    provinsi: string | null;
+    kelurahan: string | null;
+    kecamatan: string | null;
+    padukuhan: string | null;
+    progress_status: string | null;
+    project_id: number | null;
+    /** Status of the SK / SR / Gas In data already made for this customer; null = none yet. */
+    modules?: CustomerModuleStatus;
+    /** Set only when the answer came from the phone (Data Offline), not from the server. */
+    offline_saved_at?: string;
+};

@@ -6,17 +6,17 @@ import {useAuth} from '@/stores/auth';
 /** Cache keys for customers. Invalidate `customerKeys.all` after creating/editing/deleting one. */
 export const customerKeys = {
     all: ['customers'] as const,
-    list: (search: string) => [...customerKeys.all, 'list', {search}] as const,
+    list: (search: string, status = '') => [...customerKeys.all, 'list', {search, status}] as const,
     detail: (reffId: string) => [...customerKeys.all, 'detail', reffId] as const,
 };
 
 /** Paginated customer list: call `fetchNextPage()` when the list reaches the end. */
-export function useCustomers(search = '') {
+export function useCustomers(search = '', status = '') {
     const token = useAuth((s) => s.token);
 
     return useInfiniteQuery({
-        queryKey: customerKeys.list(search),
-        queryFn: ({pageParam, signal}) => fetchCustomers(pageParam, search, signal),
+        queryKey: customerKeys.list(search, status),
+        queryFn: ({pageParam, signal}) => fetchCustomers(pageParam, search, status, signal),
         initialPageParam: 1,
         getNextPageParam: (last) => (last.current_page < last.last_page ? last.current_page + 1 : undefined),
         enabled: !!token,

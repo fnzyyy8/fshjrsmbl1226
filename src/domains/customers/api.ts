@@ -1,20 +1,25 @@
 import type {NewQueueItem} from "@/lib/offline-queue";
-import {apiRequest, type Paginated} from "@/services/api";
+import {ApiError, apiRequest, type Paginated} from "@/services/api";
+import {findOfflineCustomer} from "@/domains/offline-customers/storage";
+import {useAuth} from "@/stores/auth";
 import type {
     CustomerDetail,
     CustomerFormValues,
     CustomerListItem,
+    CustomerLookup,
     ProjectRegions,
 } from "@/domains/customers/types";
+import {lookupCustomerDummy, USE_DUMMY} from "@/domains/customers/dummy";
 
 /** The signed-in token is attached by the axios client in src/services/api.ts. */
-export async function fetchCustomers(page = 1, search = '', signal?: AbortSignal) {
+export async function fetchCustomers(page = 1, search = '', status = '', signal?: AbortSignal) {
     const trimmedSearch = search.trim();
     const res = await apiRequest<{ success: boolean, data: Paginated<CustomerListItem> }>('/customers', {
         params: {
             page,
             per_page: 20,
             ...(trimmedSearch ? {search: trimmedSearch} : {}),
+            ...(status ? {status} : {}),
         },
         signal,
     });
@@ -51,6 +56,29 @@ export function normalizeReffId(raw: string): string {
         return upper.padStart(8, '0');
     }
     return upper;
+}
+
+/** GET /customers/validate-reff/{reff}: short customer data for the SK / SR / Gas In forms. 404 = not found. */
+export async function lookupCustomer(reffId: string, signal?: AbortSignal): Promise<CustomerLookup> {
+    const reff = normalizeReffId(reffId);
+    if (USE_DUMMY) return lookupCustomerDummy(reff);
+
+    try {
+        const res = await apiRequest<{ success: boolean, data: CustomerLookup }>(
+            `/customers/validate-reff/${encodeURIComponent(reff)}`,
+            {signal},
+        );
+        return res.data;
+    } catch (e) {
+        // No connection (status 0): fall back to the customers this account saved on the phone.
+        // A real server answer (404, 403...) is trusted and never replaced by phone data.
+        const user = useAuth.getState().user;
+        if (e instanceof ApiError && e.status === 0 && user) {
+            const saved = await findOfflineCustomer(user, reff);
+            if (saved) return {...saved.customer, offline_saved_at: saved.saved_at};
+        }
+        throw e;
+    }
 }
 
 /** Form values → request fields; empty optional fields are left out. */
