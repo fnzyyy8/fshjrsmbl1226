@@ -64,6 +64,13 @@ jobs:
         id: native
         run: bash .github/scripts/native-fingerprint.sh
 
+      # The generated android/gradle.properties gives Gradle 2 GB, too little to package the APK
+      # (OutOfMemoryError in :app:packageRelease). ~/.gradle/gradle.properties wins over it.
+      - name: Gradle memory
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError" >> ~/.gradle/gradle.properties
+
       - name: Build APK (preview profile)
         run: |
           eas build --platform android --profile preview --local --non-interactive \
