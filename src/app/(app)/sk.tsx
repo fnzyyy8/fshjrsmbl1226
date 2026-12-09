@@ -10,7 +10,3 @@ export default function skScreen() {
         </VStack>
     )
 }
-
-const styles = {
-    container: 'flex-1 items-center justify-center',
-}
