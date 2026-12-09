@@ -12,8 +12,10 @@ import {Image} from "expo-image";
 import {Button, ButtonText} from "@/components/ui/button";
 import {StampCamera} from "@/components/camera/stamp-camera";
 import * as DocumentPicker from "expo-document-picker";
+import {pdfThumbnail} from "@/domains/photos/pdf-thumbnail";
 
-type SlotFile = { uri: string, pdfName?: string }
+
+type SlotFile = { uri: string, pdfName?: string, thumb?: string }
 
 
 export default function PhotosScreen() {
@@ -33,8 +35,13 @@ export default function PhotosScreen() {
             const result = await DocumentPicker.getDocumentAsync({type: ['image/*', 'application/pdf']})
             if (result.canceled) return
             const file = result.assets[0]
+            const isPdf = file.mimeType === 'application/pdf'
+            const thumb = isPdf ? await pdfThumbnail(file.uri) : undefined
 
-            savePhoto(slot.key, {uri: file.uri, pdfName: file.mimeType === 'application/pdf' ? file.name : undefined})
+            savePhoto(slot.key, {
+                uri: file.uri,
+                pdfName: isPdf ? file.name : undefined, thumb
+            })
             return
         }
         const picked = await pickPhoto()
@@ -56,17 +63,38 @@ export default function PhotosScreen() {
                             <VStack space="sm">
                                 <Text className="font-semibold text-slate-800">{slot.label}</Text>
                                 {
-                                    photos[slot.key]?.pdfName ?
-                                        (<HStack>
-                                            <FontAwesome6 name="file-pdf" size={20} color="#dc2626"/>
-                                            <Text className="flex-1 text-sm" numberOfLines={1}>
+                                    photos[slot.key]?.thumb ?
+                                        (<VStack space="xs">
+                                            <Image source={{uri: photos[slot.key].thumb}}
+                                                   contentFit="contain"
+                                                   style={{
+                                                       width: "100%",
+                                                       aspectRatio: 4 / 3,
+                                                       borderRadius: 8,
+                                                       backgroundColor: "#f1f5f9"
+                                                   }}
+                                            />
+                                            <Text className="text-xs text-slate-500">
                                                 {photos[slot.key].pdfName}
                                             </Text>
-                                        </HStack>) :
-                                        photos[slot.key] ?
-                                            (<Image source={{uri: photos[slot.key].uri}} contentFit="cover"
-                                                    style={{width: "100%", aspectRatio: 4 / 3, borderRadius: 8}}/>) :
-                                            (<Text>Belum ada foto</Text>)
+                                        </VStack>) :
+                                        photos[slot.key]?.pdfName ?
+                                            (
+                                                <HStack space="sm" className="items-center rounded-md bg-slate-100 p-3">
+                                                    <FontAwesome6 name="file-pdf" size={20} color="#dc2626"/>
+                                                    <Text className="text-xs text-slate-500"
+                                                          numberOfLines={1}>
+                                                        {photos[slot.key].pdfName}
+                                                    </Text>
+                                                </HStack>
+                                            ) :
+                                            photos[slot.key] ? (
+                                                    <Image source={{uri: photos[slot.key].uri}}
+                                                           contentFit="cover"
+                                                           style={{width: "100%", aspectRatio: 4 / 3, borderRadius: 8}}
+                                                    />
+                                                ) :
+                                                <Text className="text-sm text-slate-400">Belum ada Foto</Text>
                                 }
                                 <HStack space="sm">
                                     <Button size="sm"
