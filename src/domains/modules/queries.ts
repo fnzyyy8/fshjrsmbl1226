@@ -1,6 +1,7 @@
-import {useInfiniteQuery} from "@tanstack/react-query";
+import {useInfiniteQuery, useQuery} from "@tanstack/react-query";
 
-import {fetchModuleList} from "@/domains/modules/api";
+import {fetchModuleDetail, fetchModuleList} from "@/domains/modules/api";
+import type {InputModule} from "@/domains/modules/config";
 import type {ModuleListKey, ModuleStatusFilter} from "@/domains/modules/types";
 import {useAuth} from "@/stores/auth";
 
@@ -21,5 +22,16 @@ export function useModuleList(module: ModuleListKey, search: string, status: Mod
         initialPageParam: 1,
         getNextPageParam: (last) => (last.current_page < last.last_page ? last.current_page + 1 : undefined),
         enabled: !!token,
+    });
+}
+
+/** One record for the edit pages (step 1, material, photos share the cached answer). */
+export function useModuleDetail(module: InputModule | undefined, id: string | undefined) {
+    const token = useAuth((s) => s.token);
+
+    return useQuery({
+        queryKey: ['modules', 'detail', module, id] as const,
+        queryFn: ({signal}) => fetchModuleDetail(module as InputModule, id as string, signal),
+        enabled: !!token && !!module && !!id,
     });
 }

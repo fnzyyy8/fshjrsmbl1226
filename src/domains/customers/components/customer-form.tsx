@@ -17,7 +17,7 @@ import {JENIS_PELANGGAN, type CustomerFormValues} from '@/domains/customers/type
 import {useProjects} from '@/domains/projects/queries';
 import {notify} from '@/lib/dialog';
 import {applyApiErrors} from '@/lib/form';
-import {sendOrQueue, type NewQueueItem} from '@/lib/offline-queue';
+import {sendOnline, sendOrQueue, type NewQueueItem} from '@/lib/offline-queue';
 import {useAuth} from '@/stores/auth';
 
 export const emptyCustomerForm: CustomerFormValues = {
@@ -66,6 +66,10 @@ type Props = {
     successMessage: string;
     /** Edit: the reff id is the customer's key and stays as it is. */
     lockReffId?: boolean;
+    /** Instead of sending: hand the request over (the "gagal kirim" page puts it back in the queue). */
+    onSave?: (request: NewQueueItem) => Promise<void>;
+    /** Server messages to show under the fields from the start (a queued item that failed). */
+    serverErrors?: Record<string, string[]>;
 };
 
 /**
@@ -73,7 +77,7 @@ type Props = {
  * so a customer cannot be placed outside the project (the server checks this too).
  * Saves through the offline queue: without signal it is kept on the phone and sent later.
  */
-export function CustomerForm({defaultValues, toRequest, successMessage, lockReffId = false}: Props) {
+export function CustomerForm({defaultValues, toRequest, successMessage, lockReffId = false, onSave, serverErrors}: Props) {
     const {token, user} = useAuth();
     const queryClient = useQueryClient();
     const form = useForm<CustomerFormValues>({defaultValues});
@@ -100,6 +104,12 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
         name: ['project_id', 'provinsi', 'kota_kabupaten', 'kecamatan', 'kelurahan'],
     });
     const {data: regions} = useProjectRegions(projectId ? Number(projectId) : null);
+
+    useEffect(() => {
+        for (const [field, messages] of Object.entries(serverErrors ?? {})) {
+            form.setError(field as keyof CustomerFormValues, {type: 'server', message: messages[0]});
+        }
+    }, [serverErrors, form]);
 
     // Only one project: choose it for the user (the web does the same).
     useEffect(() => {
@@ -130,7 +140,15 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
         setFormError(null);
 
         try {
-            const result = await sendOrQueue(token, user.id, toRequest(values));
+            const request = toRequest(values);
+            if (onSave) {
+                await onSave(request);
+                return;
+            }
+            // Only a new customer may wait in the offline queue; an edit needs the server now.
+            const result = request.method === 'POST'
+                ? await sendOrQueue(token, user.id, request)
+                : {queued: false as const, data: await sendOnline(token, user.id, request)};
 
             if (result.queued) {
                 await notify('Tersimpan di HP', 'Tidak ada sinyal. Data disimpan di HP dan dikirim otomatis saat online.');

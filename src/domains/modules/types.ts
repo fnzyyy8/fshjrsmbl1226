@@ -27,3 +27,19 @@ export const MODULE_LISTS: Record<ModuleListKey, { title: string, slug: string, 
     sr: {title: 'SR Form', slug: 'sr', channel: 'sr-data', dateLabel: 'Pemasangan'},
     gas_in: {title: 'Gas In Form', slug: 'gas-in', channel: 'gas-in-data', dateLabel: 'Gas In'},
 };
+
+/** GET /{sk|sr|gas-in}/{id}/detail: one record for the edit pages. */
+export type ModuleDetail = {
+    id: number;
+    reff_id_pelanggan: string;
+    nama_pelanggan: string | null;
+    /** "YYYY-MM-DD" (tanggal_instalasi / tanggal_pemasangan / tanggal_gas_in). */
+    tanggal: string | null;
+    notes: string | null;
+    status: string | null;
+    module_status: string | null;
+    /** Material counts plus the SR text fields (jenis_tapping, no_seri_mgrt, merk_brand_mgrt). */
+    materials: Record<string, string | number | null>;
+    /** Uploaded photos by slot key. */
+    photos: Record<string, { url: string | null, status: string | null, rejection_reason: string | null }>;
+};

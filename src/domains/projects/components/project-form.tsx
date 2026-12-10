@@ -25,6 +25,7 @@ export const emptyRegion: ProjectRegion = {provinsi: '', kota_kabupaten: '', kec
 export const emptyProjectForm: ProjectFormValues = {
     nama_proyek: '',
     kode_proyek: '',
+    area: '',
     nomor_spk: '',
     tanggal_mulai: '',
     tanggal_selesai: '',
@@ -107,6 +108,9 @@ export function ProjectForm({defaultValues, toRequest, successMessage, showPaduk
                 <FormTextField control={form.control} name="kode_proyek" label="Kode Proyek *"
                                placeholder="mis. BDG-2026" autoCapitalize="characters"
                                rules={required('Kode proyek wajib diisi')}/>
+                <FormTextField control={form.control} name="area" label="Area"
+                               placeholder="mis. Sleman" maxLength={120}
+                               hint="Tercetak di semua PDF BA. Kosong = kota/kabupaten pelanggan."/>
                 <FormTextField control={form.control} name="nomor_spk" label="Nomor SPK"
                                placeholder="mis. 001/SPK/CGP-INT/2026"/>
                 <FormDateField control={form.control} name="tanggal_mulai" label="Tanggal Mulai"/>

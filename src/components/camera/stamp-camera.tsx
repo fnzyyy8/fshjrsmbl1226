@@ -21,12 +21,15 @@ import {notify} from "@/lib/dialog";
 type Props = {
     label: string,
     stamp?: boolean,
+    /** Customer shown on the stamp. */
+    customerName?: string,
+    reff?: string,
     onConfirm: (uri: string) => void,
 }
 
 type Photo = { uri: string; takenAt: Date, width: number, height: number }
 
-export function StampCamera({label, stamp = true, onConfirm}: Props) {
+export function StampCamera({label, stamp = true, customerName, reff, onConfirm}: Props) {
     const [permission, requestPermission] = useCameraPermissions();
     const camera = useRef<CameraView>(null)
     const now = useLiveClock()
@@ -129,7 +132,8 @@ export function StampCamera({label, stamp = true, onConfirm}: Props) {
                                             facing="back"
                                             ratio="4:3"
                                             onCameraReady={() => setReady(true)} zoom={zoom}/>}
-                            {stamp && <PhotoStamp label={label} officer={officer} time={photo?.takenAt ?? now}/>}
+                            {stamp && <PhotoStamp label={label} officer={officer} customerName={customerName} reff={reff}
+                                                  time={photo?.takenAt ?? now}/>}
                         </View>
                     </View>
                 </GestureDetector>

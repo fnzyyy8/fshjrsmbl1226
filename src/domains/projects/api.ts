@@ -23,6 +23,8 @@ function toFields(values: ProjectFormValues): Record<string, string> {
     const fields: Record<string, string> = {
         nama_proyek: values.nama_proyek.trim(),
         kode_proyek: values.kode_proyek.trim(),
+        // Always sent ('' = cleared): the server keeps the area only when the field is missing.
+        area: values.area.trim(),
     };
     if (values.nomor_spk.trim()) fields.nomor_spk = values.nomor_spk.trim();
     if (values.tanggal_mulai) fields.tanggal_mulai = values.tanggal_mulai;

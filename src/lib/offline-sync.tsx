@@ -1,7 +1,9 @@
 import * as Network from 'expo-network';
+import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { notify } from '@/lib/dialog';
 import { useAuth } from '@/stores/auth';
 import { offlineQueue, type QueueItem } from '@/lib/offline-queue';
 import { queryClient } from '@/lib/query-client';
@@ -29,6 +31,20 @@ function isReachable(s: Network.NetworkState): boolean {
   return !!s.isConnected && s.isInternetReachable !== false;
 }
 
+/**
+ * Edit and delete act on the current server data, so they are never queued.
+ * Call before starting one: false (after telling the user) when the phone has no connection.
+ */
+export async function ensureOnline(action: string): Promise<boolean> {
+  try {
+    if (isReachable(await Network.getNetworkStateAsync())) return true;
+  } catch {
+    return true; // Unknown: let the request itself fail with its own message.
+  }
+  await notify('Butuh koneksi', `${action} hanya bisa dilakukan saat online.`);
+  return false;
+}
+
 /** Sends the offline outbox whenever the connection comes back. Mount inside the signed-in area. */
 export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
@@ -47,6 +63,11 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     const result = await offlineQueue.flush(() => useAuth.getState().token, userId);
     // Data reached the server: reload cached lists (projects, customers, ...).
     if (result.sent > 0) await queryClient.invalidateQueries();
+    // The server refused something saved offline: open "Gagal Kirim" so it gets fixed.
+    if (result.failed > 0) {
+      router.push('/sync-failed');
+      await notify('Gagal kirim', `${result.failed} data dari HP ditolak server. Perbaiki penyebabnya lalu kirim ulang.`);
+    }
   }, [token, userId]);
 
   // Track the connection; send as soon as it comes back.

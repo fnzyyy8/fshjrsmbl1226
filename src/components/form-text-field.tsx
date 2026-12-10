@@ -5,6 +5,8 @@ import {
     FormControl,
     FormControlError,
     FormControlErrorText,
+    FormControlHelper,
+    FormControlHelperText,
     FormControlLabel,
     FormControlLabelText,
 } from '@/components/ui/form-control';
@@ -17,6 +19,8 @@ type Props<T extends FieldValues> = Omit<
     control: Control<T>;
     name: Path<T>;
     label: string;
+    /** Short note under the input, hidden while an error is shown. */
+    hint?: string;
     rules?: RegisterOptions<T, Path<T>>;
 };
 
@@ -26,7 +30,7 @@ type Props<T extends FieldValues> = Omit<
  *
  *   <FormTextField control={form.control} name="nama_proyek" label="Nama Proyek *" rules={{required: 'Wajib diisi'}}/>
  */
-export function FormTextField<T extends FieldValues>({control, name, label, rules, ...input}: Props<T>) {
+export function FormTextField<T extends FieldValues>({control, name, label, hint, rules, ...input}: Props<T>) {
 
     const multiline = !!input.multiline
     return (
@@ -46,6 +50,11 @@ export function FormTextField<T extends FieldValues>({control, name, label, rule
                             textAlignVertical={multiline ? 'top' : 'bottom'}
                             onChangeText={onChange} onBlur={onBlur}/>
                     </Input>
+                    {!!hint && !error && (
+                        <FormControlHelper>
+                            <FormControlHelperText className="text-xs text-slate-500">{hint}</FormControlHelperText>
+                        </FormControlHelper>
+                    )}
                     <FormControlError>
                         <FormControlErrorText className="text-red-600">{error?.message}</FormControlErrorText>
                     </FormControlError>

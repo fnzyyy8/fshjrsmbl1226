@@ -5,15 +5,28 @@ import {router} from "expo-router";
 import {useState} from "react";
 import {ActivityIndicator, Pressable, StyleSheet, View} from "react-native";
 
+import {ActionSheet, type SheetAction} from "@/components/action-sheet";
 import {ListToolbar} from "@/components/list-toolbar";
 import {Text} from "@/components/ui/text";
 import {Brand} from "@/constants/brand";
 
+import {deleteCustomer} from "@/domains/customers/api";
 import {CustomerCard} from "@/domains/customers/components/customer-card";
 import {customerKeys, useCustomers} from "@/domains/customers/queries";
+import type {CustomerListItem} from "@/domains/customers/types";
+import {inputModuleOf} from "@/domains/modules/config";
+import {confirmDialog, notify} from "@/lib/dialog";
+import {ensureOnline} from "@/lib/offline-sync";
 import {can} from "@/lib/roles";
 import {useRealtimeRefresh} from "@/lib/use-realtime-refresh";
 import {useAuth} from "@/stores/auth";
+
+/** Module actions of the sheet: user module key, label, and the list field telling whether it exists. */
+const MODULE_ACTIONS = [
+    {key: 'sk', label: 'SK', field: 'sk_data'},
+    {key: 'sr', label: 'SR', field: 'sr_data'},
+    {key: 'gas_in', label: 'Gas In', field: 'gas_in_data'},
+] as const;
 
 /** Customer status filter (calon_pelanggan.status). */
 const FILTERS = [
@@ -29,6 +42,8 @@ export function CustomerList() {
     const user = useAuth((s) => s.user);
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('');
+    // Card tapped: its actions show in a bottom sheet.
+    const [selected, setSelected] = useState<CustomerListItem | null>(null);
     const {data, error, isPending, isRefetching, refetch, fetchNextPage, hasNextPage, isFetchingNextPage} =
         useCustomers(search, status);
 
@@ -36,6 +51,67 @@ export function CustomerList() {
     useRealtimeRefresh('customers', 'customers.changed', () =>
         queryClient.invalidateQueries({queryKey: customerKeys.all}),
     );
+
+    /** Deleting also removes the customer's SK / SR / Gas In data on the server (needs a connection). */
+    async function remove(customer: CustomerListItem) {
+        if (!(await ensureOnline('Hapus pelanggan'))) return;
+        const ok = await confirmDialog(
+            'Hapus pelanggan?',
+            `${customer.reff_id_pelanggan} – ${customer.nama_pelanggan}\nData SK, SR, dan Gas In pelanggan ini ikut terhapus dan tidak bisa dikembalikan.`,
+            'Hapus',
+        );
+        if (!ok) return;
+        try {
+            const res = await deleteCustomer(customer.reff_id_pelanggan);
+            await queryClient.invalidateQueries({queryKey: customerKeys.all});
+            await notify('Berhasil', res.message);
+        } catch (e) {
+            await notify('Gagal', e instanceof Error ? e.message : 'Terjadi kesalahan.');
+        }
+    }
+
+    const actions: SheetAction[] = [];
+    if (selected) {
+        const reff = selected.reff_id_pelanggan;
+        actions.push({
+            label: 'Detail Pelanggan', tone: 'green',
+            onPress: () => router.push({pathname: '/customers/[reff]', params: {reff}}),
+        });
+        if (can.manageCustomer(user)) {
+            actions.push({
+                label: 'Edit Pelanggan', tone: 'blue',
+                onPress: async () => {
+                    if (await ensureOnline('Edit pelanggan')) router.push({pathname: '/customers/edit/[reff]', params: {reff}});
+                },
+            });
+        }
+        // "Buat SK" when the customer has no SK yet, "Edit SK" when it has one; only for the account's modules.
+        const userModules = new Set((user?.modules ?? []).map((m) => m.key));
+        for (const m of MODULE_ACTIONS) {
+            const slug = inputModuleOf(m.key);
+            if (!slug || !userModules.has(m.key)) continue;
+            const record = selected[m.field];
+            if (record) {
+                actions.push({
+                    label: `Edit ${m.label}`, tone: 'amber',
+                    onPress: async () => {
+                        if (await ensureOnline(`Edit ${m.label}`)) {
+                            router.push({pathname: '/edit/[module]/[id]', params: {module: slug, id: String(record.id)}});
+                        }
+                    },
+                });
+            } else {
+                actions.push({
+                    label: `Buat ${m.label}`, tone: 'amber',
+                    onPress: () => router.push({pathname: '/create/[module]', params: {module: slug, reff}}),
+                });
+            }
+        }
+        if (can.deleteCustomer(user)) {
+            const customer = selected;
+            actions.push({label: 'Hapus Pelanggan', tone: 'red', onPress: () => remove(customer)});
+        }
+    }
 
     const items = data?.pages.flatMap((page) => page.data) ?? [];
     const total = data?.pages[0]?.total;
@@ -53,8 +129,7 @@ export function CustomerList() {
         <FlashList data={items}
                    keyExtractor={(c) => c.reff_id_pelanggan}
                    renderItem={({item}) => (
-                       <CustomerCard customer={item}
-                                     onPress={() => router.push({pathname: '/customers/[reff]', params: {reff: item.reff_id_pelanggan}})}/>
+                       <CustomerCard customer={item} onPress={() => setSelected(item)}/>
                    )}
                    contentContainerStyle={{padding: 16, paddingBottom: 96}}
                    keyboardShouldPersistTaps="handled"
@@ -72,6 +147,9 @@ export function CustomerList() {
                    }
         />
             )}
+
+            <ActionSheet visible={selected !== null} actions={actions} onClose={() => setSelected(null)}
+                         title={selected ? `${selected.nama_pelanggan} · ${selected.reff_id_pelanggan}` : ''}/>
 
             {can.createCustomer(user) && (
                 <Pressable style={styles.fab} onPress={() => router.push('/customers/create')}>

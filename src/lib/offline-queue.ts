@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { ApiError, apiRequest } from '@/services/api';
@@ -14,7 +15,13 @@ import { ApiError, apiRequest } from '@/services/api';
  *   so a customer is always created before the SK that depends on it.
  * - A request the server rejects (validation, duplicate) is kept as "failed" for the
  *   user to retry or delete; it does not block the rest of the queue.
+ * - Chained items: a record made offline (e.g. a new SK) and its photos share a `group`.
+ *   The photos' path holds RECORD_PLACEHOLDER until the record's item is sent; its answer's
+ *   `data.id` then fills it in. Until then they wait, and deleting the record's item deletes them.
  */
+
+/** Stands for the id of the group's record in a chained item's path, e.g. "/sk/{record}/photos". */
+export const RECORD_PLACEHOLDER = '{record}';
 
 export type QueuedFile = {
   /** Form field name, e.g. "file" or "photos[pneumatic_start]". */
@@ -38,9 +45,20 @@ export type QueueItem = {
   attempts: number;
   status: 'pending' | 'failed';
   lastError: string | null;
+  /** Items of one submission (see "Chained items" above). */
+  group?: string;
+  /** This item creates the group's record: its answer's data.id fills RECORD_PLACEHOLDER. */
+  providesRecord?: boolean;
+  /** Server's validation messages by field (422) when it failed: shown on the fix page. */
+  fieldErrors?: Record<string, string[]>;
 };
 
-export type NewQueueItem = Pick<QueueItem, 'label' | 'method' | 'path' | 'fields' | 'files'>;
+export type NewQueueItem = Pick<QueueItem, 'label' | 'method' | 'path' | 'fields' | 'files' | 'group' | 'providesRecord'>;
+
+/** Still waiting for its group's record to be created. */
+export function isWaiting(item: QueueItem): boolean {
+  return item.path.includes(RECORD_PLACEHOLDER);
+}
 
 export type SyncResult = { sent: number; failed: number; stoppedBy: 'offline' | 'auth' | 'rate_limit' | 'server' | null };
 
@@ -169,14 +187,30 @@ export const offlineQueue = {
   async remove(id: string): Promise<void> {
     await ensureLoaded();
     const item = items.find((i) => i.id === id);
-    if (item) deleteFiles(item);
-    await save(items.filter((i) => i.id !== id));
+    // Removing the record's item also removes the items waiting for its id: they cannot be sent.
+    const gone = items.filter(
+      (i) => i.id === id || (item?.providesRecord && i.group === item.group && isWaiting(i)),
+    );
+    gone.forEach(deleteFiles);
+    await save(items.filter((i) => !gone.includes(i)));
   },
 
   /** Put a failed item back in line. */
   async retry(id: string): Promise<void> {
     await ensureLoaded();
-    await save(items.map((i) => (i.id === id ? { ...i, status: 'pending', lastError: null } : i)));
+    await save(
+      items.map((i) => (i.id === id ? { ...i, status: 'pending', lastError: null, fieldErrors: undefined } : i)),
+    );
+  },
+
+  /** Fixed on the "gagal kirim" page: new field values, then back in line. */
+  async update(id: string, fields: Record<string, string>): Promise<void> {
+    await ensureLoaded();
+    await save(
+      items.map((i) =>
+        i.id === id ? { ...i, fields, status: 'pending', lastError: null, fieldErrors: undefined } : i,
+      ),
+    );
   },
 
   flush,
@@ -229,14 +263,27 @@ async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult
   await ensureLoaded();
   const result: SyncResult = { sent: 0, failed: 0, stoppedBy: null };
 
-  for (const item of items.filter((i) => i.userId === userId && i.status === 'pending')) {
+  const ids = items.filter((i) => i.userId === userId && i.status === 'pending').map((i) => i.id);
+  for (const id of ids) {
+    // Re-read: an earlier item of the same group may have filled in this one's path.
+    const item = items.find((i) => i.id === id);
+    if (!item || item.status !== 'pending' || isWaiting(item)) continue;
     const token = typeof tokenSource === 'function' ? tokenSource() : tokenSource;
     if (!token) return { ...result, stoppedBy: 'auth' };
 
     try {
-      await send(item, token);
+      const answer = await send<{ data?: { id?: number } }>(item, token);
       deleteFiles(item);
-      await save(items.filter((i) => i.id !== item.id));
+      const recordId = item.providesRecord ? answer?.data?.id : undefined;
+      await save(
+        items
+          .filter((i) => i.id !== item.id)
+          .map((i) =>
+            recordId !== undefined && i.group === item.group && isWaiting(i)
+              ? { ...i, path: i.path.replace(RECORD_PLACEHOLDER, String(recordId)) }
+              : i,
+          ),
+      );
       result.sent++;
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
@@ -258,7 +305,13 @@ async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult
       await save(
         items.map((i) =>
           i.id === item.id
-            ? { ...i, attempts: i.attempts + 1, lastError: message, status: isServerError ? 'pending' : 'failed' }
+            ? {
+                ...i,
+                attempts: i.attempts + 1,
+                lastError: message,
+                fieldErrors: e instanceof ApiError && Object.keys(e.errors).length > 0 ? e.errors : undefined,
+                status: isServerError ? 'pending' : 'failed',
+              }
             : i,
         ),
       );
@@ -299,4 +352,33 @@ export async function sendOrQueue<T>(
     }
     throw e;
   }
+}
+
+/**
+ * Send now and never queue: for edit and delete, which must act on the server's current data.
+ * No connection throws an ApiError (status 0) with a message saying so.
+ */
+export async function sendOnline<T>(token: string, userId: number, req: NewQueueItem): Promise<T> {
+  const probe: QueueItem = {
+    ...req,
+    id: createItemId(),
+    userId,
+    createdAt: '',
+    attempts: 0,
+    status: 'pending',
+    lastError: null,
+  };
+  try {
+    return await send<T>(probe, token);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 0) {
+      throw new ApiError('Tidak ada koneksi. Edit dan hapus hanya bisa dilakukan saat online.', 0);
+    }
+    throw e;
+  }
+}
+
+/** The queue for React, outside <OfflineSyncProvider> too (pages of the root stack). */
+export function useQueueItems(): QueueItem[] {
+  return useSyncExternalStore(offlineQueue.subscribe, offlineQueue.snapshot, offlineQueue.snapshot);
 }

@@ -18,11 +18,14 @@ import {useFieldOptions} from "@/domains/modules/options";
 
 /** First step of SK / SR / Gas In: find the customer, pick the date, then material (if any) and photos. */
 export default function CreateModuleScreen() {
-    const {module: moduleKey} = useLocalSearchParams<{ module: string }>()
+    // reff: opened from a customer's action sheet ("Buat SK"): fill in and search that customer.
+    const {module: moduleKey, reff: reffParam} = useLocalSearchParams<{ module: string, reff?: string }>()
     const config = INPUT_MODULES[moduleKey as InputModule]
 
     // The date starts at today: most entries are made on the day of the work.
-    const form = useForm<ModuleFormValues>({defaultValues: {tanggal: toDateString(new Date())}})
+    const form = useForm<ModuleFormValues>({
+        defaultValues: {reff_id_pelanggan: reffParam ?? '', tanggal: toDateString(new Date())},
+    })
     const [customer, setCustomer] = useState<CustomerLookup | null>(null)
     // Picker choices (SR jenis tapping) from the server, kept on the phone for offline use.
     const fieldOptions = useFieldOptions(config ? moduleKey as InputModule : undefined)
@@ -61,6 +64,7 @@ export default function CreateModuleScreen() {
                         name="reff_id_pelanggan"
                         customer={customer}
                         onCustomer={setCustomer}
+                        autoSearch={!!reffParam}
                         // Route key 'gas-in' is 'gas_in' on the server.
                         module={moduleKey.replace('-', '_') as 'sk' | 'sr' | 'gas_in'}
                     />

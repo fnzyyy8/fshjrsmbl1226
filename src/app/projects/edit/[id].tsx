@@ -13,6 +13,7 @@ function toFormValues(project: ProjectDetail): ProjectFormValues {
     return {
         nama_proyek: project.nama_proyek,
         kode_proyek: project.kode_proyek ?? '',
+        area: project.area ?? '',
         nomor_spk: project.nomor_spk ?? '',
         tanggal_mulai: project.tanggal_mulai ?? '',
         tanggal_selesai: project.tanggal_selesai ?? '',

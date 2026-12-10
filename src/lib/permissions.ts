@@ -83,11 +83,24 @@ function androidStoragePermissions(): Permission[] {
   return [P.READ_EXTERNAL_STORAGE, P.WRITE_EXTERNAL_STORAGE];
 }
 
+/**
+ * expo-media-library's own reading (it knows the version rules and "selected photos" access),
+ * also counted: the raw checks below alone could miss an access the system shows as allowed.
+ */
+async function mediaLibraryGranted(): Promise<boolean> {
+  try {
+    return (await MediaLibrary.getPermissionsAsync(false, ['photo'])).granted;
+  } catch {
+    return false;
+  }
+}
+
 async function getAndroidStorage(): Promise<Response> {
   const perms = androidStoragePermissions();
   const checks = await Promise.all(perms.map((p) => PermissionsAndroid.check(p)));
   // On 14+ either full or "selected photos" access is enough.
-  const granted = Number(Platform.Version) >= 34 ? checks.some(Boolean) : checks.every(Boolean);
+  const granted =
+    (Number(Platform.Version) >= 34 ? checks.some(Boolean) : checks.every(Boolean)) || (await mediaLibraryGranted());
   // Android cannot tell "never ask again" without asking; requestAndroidStorage finds out.
   return { granted, canAskAgain: true };
 }
@@ -97,8 +110,9 @@ async function requestAndroidStorage(): Promise<Response> {
   const results = Object.values(await PermissionsAndroid.requestMultiple(perms));
   const G = PermissionsAndroid.RESULTS;
   const granted =
-    Number(Platform.Version) >= 34 ? results.includes(G.GRANTED) : results.every((r) => r === G.GRANTED);
-  return { granted, canAskAgain: !results.includes(G.NEVER_ASK_AGAIN) };
+    (Number(Platform.Version) >= 34 ? results.includes(G.GRANTED) : results.every((r) => r === G.GRANTED)) ||
+    (await mediaLibraryGranted());
+  return { granted, canAskAgain: granted || !results.includes(G.NEVER_ASK_AGAIN) };
 }
 
 // ---------- Storage space ----------
