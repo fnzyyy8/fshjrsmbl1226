@@ -19,9 +19,6 @@ import {useAuth} from "@/stores/auth";
 /** photo_approvals.photo_status → text and colour. */
 const PHOTO_STATUS: Record<string, { label: string, className: string }> = {
     draft: {label: 'Draft', className: 'text-slate-600'},
-    ai_pending: {label: 'Menunggu AI', className: 'text-violet-700'},
-    ai_rejected: {label: 'Ditolak AI', className: 'text-red-700'},
-    ai_approved: {label: 'Lolos AI', className: 'text-violet-700'},
     tracer_pending: {label: 'Menunggu Tracer', className: 'text-amber-700'},
     tracer_rejected: {label: 'Ditolak Tracer', className: 'text-red-700'},
     tracer_approved: {label: 'Disetujui Tracer', className: 'text-blue-700'},

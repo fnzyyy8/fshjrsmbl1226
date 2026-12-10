@@ -9,7 +9,6 @@ import type {ModuleListItem} from "@/domains/modules/types";
 export const MODULE_STATUS: Record<string, { label: string, className: string }> = {
     not_started: {label: 'Draft', className: 'bg-slate-100 text-slate-700'},
     draft: {label: 'Draft', className: 'bg-slate-100 text-slate-700'},
-    ai_validation: {label: 'Validasi AI', className: 'bg-violet-100 text-violet-800'},
     tracer_review: {label: 'Review Tracer', className: 'bg-amber-100 text-amber-800'},
     cgp_review: {label: 'Review CGP', className: 'bg-blue-100 text-blue-800'},
     completed: {label: 'Selesai', className: 'bg-green-100 text-green-800'},
