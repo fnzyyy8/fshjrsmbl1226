@@ -211,6 +211,9 @@ function DateTimePickerNativeWrapper({
     [onChange, setIsOpen]
   );
 
+  // Stable reference: the Android picker re-opens its dialog when onDismiss changes.
+  const handleDismiss = useCallback(() => handleChange({ type: 'dismissed' }), [handleChange]);
+
   // Android doesn't support 'datetime' mode - use two-step picker
   if (mode === 'datetime') {
     return (
@@ -239,7 +242,8 @@ function DateTimePickerNativeWrapper({
       maximumDate={maximumDate}
       timeZoneOffsetInMinutes={timeZoneOffsetInMinutes}
       is24Hour={is24Hour}
-      onChange={handleChange}
+      onValueChange={handleChange}
+      onDismiss={handleDismiss}
     />
   );
 }
@@ -286,6 +290,9 @@ function AndroidDateTimePicker({
     [setIsOpen]
   );
 
+  // Stable reference: the Android picker re-opens its dialog when onDismiss changes.
+  const handleDateDismiss = React.useCallback(() => handleDateChange({ type: 'dismissed' }), [handleDateChange]);
+
   const handleTimeChange = React.useCallback(
     (event: any, selectedTime?: Date) => {
       setIsOpen(false);
@@ -303,6 +310,9 @@ function AndroidDateTimePicker({
     [tempDate, onChange, setIsOpen]
   );
 
+  // Stable reference: the Android picker re-opens its dialog when onDismiss changes.
+  const handleTimeDismiss = React.useCallback(() => handleTimeChange({ type: 'dismissed' }), [handleTimeChange]);
+
   if (!isOpen || !step) return null;
 
   if (step === 'date') {
@@ -314,7 +324,8 @@ function AndroidDateTimePicker({
         display="default"
         minimumDate={minimumDate}
         maximumDate={maximumDate}
-        onChange={handleDateChange}
+        onValueChange={handleDateChange}
+        onDismiss={handleDateDismiss}
       />
     );
   }
@@ -326,7 +337,8 @@ function AndroidDateTimePicker({
       mode="time"
       display="default"
       is24Hour={is24Hour}
-      onChange={handleTimeChange}
+      onValueChange={handleTimeChange}
+      onDismiss={handleTimeDismiss}
     />
   );
 }
@@ -372,6 +384,9 @@ function IOSDateTimePicker({
     [onChange]
   );
 
+  // Stable reference: the Android picker re-opens its dialog when onDismiss changes.
+  const handleDismiss = React.useCallback(() => handleChange({ type: 'dismissed' }), [handleChange]);
+
   const handleDone = React.useCallback(() => {
     setIsOpen(false);
   }, [setIsOpen]);
@@ -398,7 +413,8 @@ function IOSDateTimePicker({
           maximumDate={maximumDate}
           timeZoneOffsetInMinutes={timeZoneOffsetInMinutes}
           is24Hour={is24Hour}
-          onChange={handleChange}
+          onValueChange={handleChange}
+          onDismiss={handleDismiss}
         />
       </View>
     );
@@ -445,7 +461,8 @@ function IOSDateTimePicker({
             maximumDate={maximumDate}
             timeZoneOffsetInMinutes={timeZoneOffsetInMinutes}
             is24Hour={is24Hour}
-            onChange={handleChange}
+            onValueChange={handleChange}
+            onDismiss={handleDismiss}
           />
         </View>
       </View>
