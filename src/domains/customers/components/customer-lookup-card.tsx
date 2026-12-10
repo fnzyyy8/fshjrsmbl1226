@@ -1,5 +1,5 @@
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
-import {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {type Control, Controller, type FieldValues, type Path, useWatch} from "react-hook-form";
 
 import {CopyButton} from "@/components/copy-button";
@@ -25,6 +25,8 @@ type Props<T extends FieldValues> = {
      * (draft or further) is refused, so the same SK / SR / Gas In is not made twice.
      */
     module?: keyof CustomerModuleStatus;
+    /** Search once on open, for a Reff ID already filled in (e.g. from the customer list). */
+    autoSearch?: boolean;
 };
 
 const MODULE_LABELS: Record<keyof CustomerModuleStatus, string> = {sk: 'SK', sr: 'SR', gas_in: 'Gas In'};
@@ -42,7 +44,7 @@ function Row({label, value}: { label: string, value?: string | null }) {
  * Reff ID input + "Cari" button + the customer found, for the SK / SR / Gas In forms.
  * The parent keeps the customer, so it can check one was found before going on.
  */
-export function CustomerLookupCard<T extends FieldValues>({control, name, customer, onCustomer, module}: Props<T>) {
+export function CustomerLookupCard<T extends FieldValues>({control, name, customer, onCustomer, module, autoSearch}: Props<T>) {
     const reff = String(useWatch({control, name}) ?? '');
     const [searching, setSearching] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -79,6 +81,18 @@ export function CustomerLookupCard<T extends FieldValues>({control, name, custom
             setSearching(false);
         }
     }
+
+    // Latest search() for the one-off auto search below (it reads the current Reff ID).
+    const searchRef = useRef(search);
+    useEffect(() => {
+        searchRef.current = search;
+    });
+    useEffect(() => {
+        if (!autoSearch) return;
+        // Next tick: search() sets state, which must not happen inside the effect itself.
+        const timer = setTimeout(() => searchRef.current(), 0);
+        return () => clearTimeout(timer);
+    }, [autoSearch]);
 
     return (
         <Card className="rounded-xl border border-slate-200 bg-white p-4">

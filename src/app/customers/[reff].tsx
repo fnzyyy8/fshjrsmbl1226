@@ -1,7 +1,8 @@
+import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import {useQueryClient} from '@tanstack/react-query';
 import {router, useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
-import {ActivityIndicator, View} from 'react-native';
+import {ActivityIndicator, Pressable, View} from 'react-native';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-controller';
 
 import {Button, ButtonText} from '@/components/ui/button';
@@ -12,10 +13,12 @@ import {Input, InputField} from '@/components/ui/input';
 import {Text} from '@/components/ui/text';
 import {VStack} from '@/components/ui/vstack';
 import {Brand} from '@/constants/brand';
-import {deleteCustomer, rejectCustomer, validateCustomer} from '@/domains/customers/api';
+import {rejectCustomer, validateCustomer} from '@/domains/customers/api';
 import {customerKeys, useCustomer} from '@/domains/customers/queries';
 import {JENIS_PELANGGAN, STATUS_LABEL} from '@/domains/customers/types';
+import {MODULE_STATUS} from '@/domains/modules/components/module-card';
 import {confirmDialog, notify} from '@/lib/dialog';
+import {ensureOnline} from '@/lib/offline-sync';
 import {can} from '@/lib/roles';
 import {useAuth} from '@/stores/auth';
 
@@ -28,7 +31,14 @@ function Row({label, value}: { label: string; value?: string | null }) {
     );
 }
 
-/** Route: /customers/00123456. Customer data plus validate / reject / edit / delete. */
+/** Customer's SK / SR / Gas In, in work order: tap one to open its detail page. */
+const MODULES = [
+    {field: 'sk_data', label: 'SK', slug: 'sk'},
+    {field: 'sr_data', label: 'SR', slug: 'sr'},
+    {field: 'gas_in_data', label: 'Gas In', slug: 'gas-in'},
+] as const;
+
+/** Route: /customers/00123456. Customer data plus validate / reject / edit (delete: action sheet of the list). */
 export default function CustomerDetailScreen() {
     const {reff} = useLocalSearchParams<{ reff: string }>();
     const user = useAuth((s) => s.user);
@@ -78,20 +88,6 @@ export default function CustomerDetailScreen() {
         await run(() => rejectCustomer(c.reff_id_pelanggan, notes), () => setNotes(''));
     }
 
-    async function onDelete() {
-        if (!c) return;
-        const ok = await confirmDialog(
-            'Hapus pelanggan?',
-            `${c.reff_id_pelanggan} – ${c.nama_pelanggan}\nData SK, SR, dan Gas In pelanggan ini ikut terhapus dan tidak bisa dikembalikan.`,
-            'Hapus',
-        );
-        if (!ok) return;
-        await run(() => deleteCustomer(c.reff_id_pelanggan), () => {
-            if (router.canGoBack()) router.back();
-            else router.replace('/customers');
-        });
-    }
-
     const jenis = JENIS_PELANGGAN.find((j) => j.value === c.jenis_pelanggan)?.label ?? c.jenis_pelanggan;
     const wilayah = [c.padukuhan, c.kelurahan, c.kecamatan, c.kota_kabupaten, c.provinsi].filter(Boolean).join(', ');
     const rtRw = [c.rt && `RT ${c.rt}`, c.rw && `RW ${c.rw}`].filter(Boolean).join(' / ');
@@ -121,6 +117,33 @@ export default function CustomerDetailScreen() {
                     <Row label="Keterangan" value={c.keterangan}/>
                 </Card>
 
+                <Card className="rounded-xl border border-slate-200 bg-white p-4">
+                    <Heading size="sm" className="mb-1 text-slate-900">Progres Pekerjaan</Heading>
+                    {MODULES.map((m) => {
+                        const record = c[m.field];
+                        const status = record
+                            ? MODULE_STATUS[record.module_status ?? ''] ?? {label: record.module_status ?? '-', className: 'bg-gray-100 text-gray-800'}
+                            : null;
+                        return (
+                            <Pressable key={m.field} disabled={!record}
+                                       onPress={() => record && router.push({pathname: '/detail/[module]/[id]', params: {module: m.slug, id: String(record.id)}})}
+                                       className="flex-row items-center justify-between gap-3 border-b border-slate-100 py-3 active:bg-slate-50">
+                                <Text size="sm" className="font-semibold text-slate-800">{m.label}</Text>
+                                <HStack space="sm" className="items-center">
+                                    {status ? (
+                                        <Text size="xs" className={`overflow-hidden rounded-full px-2 py-0.5 font-semibold ${status.className}`}>
+                                            {status.label}
+                                        </Text>
+                                    ) : (
+                                        <Text size="xs" className="text-slate-400">Belum ada</Text>
+                                    )}
+                                    {!!record && <FontAwesome6 name="chevron-right" size={12} color="#94a3b8"/>}
+                                </HStack>
+                            </Pressable>
+                        );
+                    })}
+                </Card>
+
                 {can.manageCustomer(user) && c.status === 'pending' && (
                     <Card className="rounded-xl border border-slate-200 bg-white p-4">
                         <VStack space="md">
@@ -147,13 +170,12 @@ export default function CustomerDetailScreen() {
 
                 {can.manageCustomer(user) && (
                     <Button variant="outline" className="rounded-xl" isDisabled={busy}
-                            onPress={() => router.push({pathname: '/customers/edit/[reff]', params: {reff: c.reff_id_pelanggan}})}>
+                            onPress={async () => {
+                                if (await ensureOnline('Edit pelanggan')) {
+                                    router.push({pathname: '/customers/edit/[reff]', params: {reff: c.reff_id_pelanggan}});
+                                }
+                            }}>
                         <ButtonText className="text-slate-700">Edit Data</ButtonText>
-                    </Button>
-                )}
-                {can.deleteCustomer(user) && (
-                    <Button variant="outline" className="rounded-xl border-red-300" isDisabled={busy} onPress={onDelete}>
-                        <ButtonText className="text-red-700">Hapus Pelanggan</ButtonText>
                     </Button>
                 )}
             </VStack>

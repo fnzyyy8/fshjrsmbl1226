@@ -96,8 +96,8 @@ function toFields(values: CustomerFormValues): Record<string, string> {
 }
 
 /*
- * Create and edit are offline-queue items: send them with sendOrQueue() (src/lib/offline-queue.ts),
- * so they wait on the phone while there is no signal.
+ * Create and edit are offline-queue items. Create goes with sendOrQueue() (src/lib/offline-queue.ts)
+ * and waits on the phone while there is no signal; edit goes with sendOnline() and needs a connection.
  */
 
 /** POST /customers (new customers start as "pending" until validated). */

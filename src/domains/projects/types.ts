@@ -3,6 +3,8 @@ export type Project = {
     nama_proyek: string,
     nomor_spk: string | null,
     kode_proyek: string | null,
+    /** Printed on the customers' BA PDFs; null = their kota/kabupaten. */
+    area?: string | null,
     tanggal_mulai: string | null,
     tanggal_selesai: string | null,
 };
@@ -27,6 +29,7 @@ export type ProjectDetail = Project & {
 export type ProjectFormValues = {
     nama_proyek: string;
     kode_proyek: string;
+    area: string;
     nomor_spk: string;
     tanggal_mulai: string;
     tanggal_selesai: string;

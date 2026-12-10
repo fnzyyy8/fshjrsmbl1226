@@ -14,5 +14,7 @@ export const can = {
     manageCustomer: (user?: User | null) => hasAnyRole(user, ['admin', 'tracer', 'super_admin']),
     /** Also deletes the customer's SK/SR/Gas In data. */
     deleteCustomer: (user?: User | null) => hasAnyRole(user, ['admin', 'super_admin']),
+    /** SK / SR / Gas In with its photos (DELETE /{sk|sr|gas-in}/{id}). */
+    deleteModule: (user?: User | null) => hasAnyRole(user, ['admin', 'super_admin']),
     manageProject: (user?: User | null) => hasAnyRole(user, ['super_admin']),
 };

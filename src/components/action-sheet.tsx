@@ -4,7 +4,7 @@ import {Platform} from 'react-native'
 
 export type SheetAction = {
     label: string;
-    tone?: 'green' | 'blue' | 'red';
+    tone?: 'green' | 'blue' | 'red' | 'amber';
     onPress: () => void;
 };
 
@@ -12,6 +12,7 @@ const tones = {
     green: {bg: '#E8F5E9', fg: '#2E7D32'},
     blue: {bg: '#E3EBF7', fg: '#1E5FB4'},
     red: {bg: '#F8E1E3', fg: '#B71C1C'},
+    amber: {bg: '#FFF3E0', fg: '#B45309'},
 };
 
 type Props = {
@@ -43,7 +44,10 @@ export function ActionSheet({visible, title, actions, onClose}: Props) {
                                  borderRadius: 8,
                                  paddingHorizontal: 16,
                                  paddingVertical: 14,
-                             }}>
+                             }}
+                             // width '100%' alone leaves the button as wide as its text on Android:
+                             // fillMaxWidth stretches it to the sheet's width, like the Column above.
+                             modifiers={Platform.OS === 'android' ? [fillMaxWidth()] : undefined}>
                             <Text textStyle={{color: tone.fg, fontSize: 16}}>{action.label}</Text>
                         </Row>
                     );

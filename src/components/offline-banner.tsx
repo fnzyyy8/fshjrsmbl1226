@@ -30,7 +30,8 @@ export function OfflineBanner() {
 
   return (
       <Pressable
-          onPress={() => router.navigate('/device')}
+          // Failed data: straight to the page where it is fixed; otherwise the outbox on "Izin Aplikasi".
+          onPress={() => router.navigate(tone === 'failed' ? '/sync-failed' : '/device')}
           accessibilityRole="button"
           accessibilityLabel={text}
           style={({ pressed }) => [

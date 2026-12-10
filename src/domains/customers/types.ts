@@ -1,3 +1,6 @@
+/** SK / SR / Gas In record of a customer in the list (null = not made yet). */
+export type CustomerModuleRecord = { id: number, module_status: string | null } | null;
+
 export type CustomerListItem = {
     reff_id_pelanggan: string;
     nama_pelanggan: string;
@@ -6,6 +9,10 @@ export type CustomerListItem = {
     kelurahan: string | null;
     status: string;
     progress_status: string | null;
+    // Loaded by CalonPelangganController@index (skData / srData / gasInData relations).
+    sk_data?: CustomerModuleRecord;
+    sr_data?: CustomerModuleRecord;
+    gas_in_data?: CustomerModuleRecord;
 }
 
 /** GET /customers/{reff}: the fields the app shows and edits. */

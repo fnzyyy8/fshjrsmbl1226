@@ -1,5 +1,4 @@
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
-import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -13,7 +12,6 @@ import {
   getAllPermissions,
   getCurrentPosition,
   getStorageInfo,
-  takePhoto,
   type GeoPoint,
   type StorageInfo,
   type PermissionKey,
@@ -22,10 +20,9 @@ import {
 
 type Statuses = Record<PermissionKey, PermissionStatus>;
 
-/** Device setup: permissions, a quick camera/GPS check, and the offline outbox. */
+/** Device setup: permissions, a quick GPS check, and the offline outbox. */
 export default function DeviceScreen() {
   const [statuses, setStatuses] = useState<Statuses | null>(null);
-  const [testPhoto, setTestPhoto] = useState<string | null>(null);
   const [position, setPosition] = useState<GeoPoint | null>(null);
   const [locating, setLocating] = useState(false);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -49,12 +46,6 @@ export default function DeviceScreen() {
   async function allow(key: PermissionKey) {
     await ensurePermission(key);
     refresh();
-  }
-
-  async function testCamera() {
-    const photo = await takePhoto();
-    refresh();
-    if (photo) setTestPhoto(photo.uri);
   }
 
   async function testLocation() {
@@ -113,10 +104,8 @@ export default function DeviceScreen() {
       <Text style={styles.section}>Cek Perangkat</Text>
       <View style={styles.card}>
         <View style={styles.buttons}>
-          <ActionButton icon="camera" label="Tes Kamera" onPress={testCamera} />
           <ActionButton icon="location-crosshairs" label="Cek Lokasi GPS" onPress={testLocation} busy={locating} />
         </View>
-        {testPhoto && <Image source={{ uri: testPhoto }} style={styles.preview} contentFit="cover" />}
         {position && (
           <View style={styles.geo}>
             <FontAwesome6 name="location-dot" size={14} color={Brand.green} />
@@ -323,7 +312,6 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   actionText: { color: Brand.navy, fontSize: 13, fontWeight: '600' },
-  preview: { width: '100%', aspectRatio: 4 / 3, borderRadius: 10, backgroundColor: Brand.slate100 },
   geo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   geoText: { fontSize: 13, color: Brand.slate700 },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
