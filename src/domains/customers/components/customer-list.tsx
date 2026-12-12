@@ -114,6 +114,8 @@ export function CustomerList() {
             if (!slug || !userModules.has(m.key)) continue;
             const record = selected[m.field];
             if (record) {
+                // Edit only while the status allows it (e.g. not in review for a field account).
+                if (!can.editModule(user, m.key, record.module_status)) continue;
                 actions.push({
                     label: `Edit ${m.label}`, tone: 'amber',
                     onPress: async () => {

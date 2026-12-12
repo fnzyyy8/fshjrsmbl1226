@@ -85,6 +85,14 @@ export function moduleDeleteRequest(module: InputModule, id: number, label: stri
     return {label: `${label} – hapus`, method: 'DELETE', path: `/${module}/${id}`, fields: {}, files: []};
 }
 
+/**
+ * POST /{sk|sr|gas-in}/{id}/submit: sends the record's draft photos for review once every required
+ * photo is there. For an edit that completes a record saved as draft; online only, never queued.
+ */
+export function submitModuleDrafts(module: InputModule, id: string | number) {
+    return apiRequest<{ success: boolean, sent: number, message: string }>(`/${module}/${id}/submit`, {method: 'POST'});
+}
+
 /** DELETE /{sk|sr|gas-in}/{id}/photos/{slot}: removes an uploaded photo. Online only, never queued. */
 export function deleteModulePhoto(module: InputModule, id: string | number, slot: string) {
     return apiRequest<{ success: boolean, message: string }>(`/${module}/${id}/photos/${slot}`, {method: 'DELETE'});

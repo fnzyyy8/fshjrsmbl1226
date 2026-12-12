@@ -75,7 +75,8 @@ Data ${name} dan semua fotonya ikut terhapus dan tidak bisa dikembalikan.`,
             label: `Detail ${name}`, tone: 'green',
             onPress: () => router.push({pathname: '/detail/[module]/[id]', params: {module: createSlug, id: String(selected.id)}}),
         });
-        if (canCreate) {
+        // Edit only while the status allows it (e.g. not in review for a field account).
+        if (can.editModule(user, module, selected.module_status)) {
             actions.push({
                 label: `Edit ${name}`, tone: 'amber',
                 onPress: async () => {
