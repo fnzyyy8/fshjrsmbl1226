@@ -17,7 +17,7 @@ import {pdfThumbnail} from "@/domains/photos/pdf-thumbnail";
 import {SavedPhotoPreview} from "@/domains/photos/components/saved-photo-preview";
 import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
 import {type ExtraField, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
-import {deleteModulePhoto, type ModuleFields, modulePhotoRequest, moduleSaveRequest} from "@/domains/modules/api";
+import {deleteModulePhoto, type ModuleFields, modulePhotoRequest, moduleSaveRequest, submitModuleDrafts} from "@/domains/modules/api";
 import {offlineQueue, RECORD_PLACEHOLDER, sendOnline, sendOrQueue, type NewQueueItem} from "@/lib/offline-queue";
 import {useAuth} from "@/stores/auth";
 import {customerKeys} from "@/domains/customers/queries";
@@ -109,8 +109,14 @@ export default function PhotosScreen() {
 
     if (!config) return <Text className={styles.reff}>Module Foto tidak dikenali : {moduleKey}</Text>
 
+    // A saved photo the tracer or CGP rejected must be replaced: it does not fill its slot.
+    const savedUsable = (key: string) => {
+        const status = saved?.photos[key]?.status
+        return !!saved?.photos[key] && status !== 'tracer_rejected' && status !== 'cgp_rejected'
+    }
+
     // Last page of the flow: complete = every slot has a file, so the data can be sent; otherwise draft.
-    const complete = config.slots.every((slot) => photos[slot.key] || saved?.photos[slot.key])
+    const complete = config.slots.every((slot) => photos[slot.key] || savedUsable(slot.key))
 
     /**
      * Header + materials first (create or update), then each new photo: for review when complete,
@@ -173,6 +179,11 @@ export default function PhotosScreen() {
                     offline = true
                 }
                 sentSlots.current.add(slot.key)
+            }
+
+            // Edit that completes the record: photos saved earlier as drafts go for review too.
+            if (id && complete && !offline) {
+                await submitModuleDrafts(module, id)
             }
 
             if (offline) {

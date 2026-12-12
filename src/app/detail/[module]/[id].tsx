@@ -14,6 +14,7 @@ import {type ExtraField, INPUT_MODULES, type InputModule} from "@/domains/module
 import {useModuleDetail} from "@/domains/modules/queries";
 import {PHOTO_MODULES, type PhotoModule} from "@/domains/photos/slots";
 import {ensureOnline} from "@/lib/offline-sync";
+import {can} from "@/lib/roles";
 import {useAuth} from "@/stores/auth";
 
 /** photo_approvals.photo_status → text and colour. */
@@ -67,8 +68,8 @@ export default function ModuleDetailScreen() {
     const status = MODULE_STATUS[data.module_status ?? ''] ?? {label: data.module_status ?? '-', className: 'bg-gray-100 text-gray-800'};
     const material = MATERIAL_MODULES[module as MaterialModule];
     const slots = PHOTO_MODULES[module as PhotoModule]?.slots ?? [];
-    // Edit: accounts with this module (gas_in for "gas-in"), like the list's action sheet.
-    const canEdit = (user?.modules ?? []).some((m) => m.key === module.replace('-', '_'));
+    // Edit: accounts with this module (gas_in for "gas-in") while the status still allows it.
+    const canEdit = can.editModule(user, module.replace('-', '_'), data.module_status);
 
     return (
         <ScrollView contentContainerStyle={{padding: 16}}>

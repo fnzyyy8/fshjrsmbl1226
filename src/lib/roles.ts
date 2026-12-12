@@ -17,4 +17,16 @@ export const can = {
     /** SK / SR / Gas In with its photos (DELETE /{sk|sr|gas-in}/{id}). */
     deleteModule: (user?: User | null) => hasAnyRole(user, ['admin', 'super_admin']),
     manageProject: (user?: User | null) => hasAnyRole(user, ['super_admin']),
+    /**
+     * Edit an SK / SR / Gas In record: an account with the module, while the record's
+     * module_status still allows it (canEdit() of the aergas models).
+     * moduleKey is the user module key: 'sk', 'sr' or 'gas_in'.
+     */
+    editModule: (user: User | null | undefined, moduleKey: string, moduleStatus: string | null | undefined) => {
+        if (!(user?.modules ?? []).some((m) => m.key === moduleKey)) return false;
+        const status = moduleStatus ?? 'draft';
+        if (hasAnyRole(user, ['admin', 'super_admin'])) return status !== 'completed';
+        if (hasAnyRole(user, ['tracer'])) return ['draft', 'tracer_review', 'rejected'].includes(status);
+        return ['draft', 'rejected'].includes(status);
+    },
 };
