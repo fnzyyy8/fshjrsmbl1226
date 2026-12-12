@@ -2,7 +2,7 @@ import {FlashList} from "@shopify/flash-list";
 import {useQueryClient} from "@tanstack/react-query";
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 import {router} from "expo-router";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {ActivityIndicator, Pressable, StyleSheet, View} from "react-native";
 
 import {ActionSheet, type SheetAction} from "@/components/action-sheet";
@@ -10,11 +10,12 @@ import {ListToolbar} from "@/components/list-toolbar";
 import {Text} from "@/components/ui/text";
 import {Brand} from "@/constants/brand";
 
-import {deleteCustomer} from "@/domains/customers/api";
+import {deleteCustomer, lookupCustomer} from "@/domains/customers/api";
 import {CustomerCard} from "@/domains/customers/components/customer-card";
 import {customerKeys, useCustomers} from "@/domains/customers/queries";
 import type {CustomerListItem} from "@/domains/customers/types";
 import {inputModuleOf} from "@/domains/modules/config";
+import {listOfflineCustomers, OFFLINE_LIMIT_PER_ACCOUNT, saveOfflineCustomer} from "@/domains/offline-customers/storage";
 import {confirmDialog, notify} from "@/lib/dialog";
 import {ensureOnline} from "@/lib/offline-sync";
 import {can} from "@/lib/roles";
@@ -52,6 +53,15 @@ export function CustomerList() {
         queryClient.invalidateQueries({queryKey: customerKeys.all}),
     );
 
+    // Reff IDs this account saved on the phone: tells whether the offline limit is reached.
+    const [offlineReffs, setOfflineReffs] = useState<string[]>([]);
+    useEffect(() => {
+        if (!selected || !user) return;
+        listOfflineCustomers(user)
+            .then((items) => setOfflineReffs(items.map((i) => i.customer.reff_id_pelanggan)))
+            .catch(() => setOfflineReffs([]));
+    }, [selected, user]);
+
     /** Deleting also removes the customer's SK / SR / Gas In data on the server (needs a connection). */
     async function remove(customer: CustomerListItem) {
         if (!(await ensureOnline('Hapus pelanggan'))) return;
@@ -65,6 +75,18 @@ export function CustomerList() {
             const res = await deleteCustomer(customer.reff_id_pelanggan);
             await queryClient.invalidateQueries({queryKey: customerKeys.all});
             await notify('Berhasil', res.message);
+        } catch (e) {
+            await notify('Gagal', e instanceof Error ? e.message : 'Terjadi kesalahan.');
+        }
+    }
+
+    /** Saves the customer on the phone for 3 days (Data Offline); needs a connection to fetch its data. */
+    async function saveOffline(reff: string) {
+        if (!user || !(await ensureOnline('Simpan offline'))) return;
+        try {
+            const customer = await lookupCustomer(reff);
+            await saveOfflineCustomer(user, customer);
+            await notify('Berhasil', 'Tersimpan di HP selama 3 hari.');
         } catch (e) {
             await notify('Gagal', e instanceof Error ? e.message : 'Terjadi kesalahan.');
         }
@@ -111,6 +133,13 @@ export function CustomerList() {
             const customer = selected;
             actions.push({label: 'Hapus Pelanggan', tone: 'red', onPress: () => remove(customer)});
         }
+        // Last, below a line: grey when the account already holds the maximum (refreshing a saved one stays allowed).
+        const alreadySaved = offlineReffs.includes(reff);
+        const offlineFull = offlineReffs.length >= OFFLINE_LIMIT_PER_ACCOUNT && !alreadySaved;
+        actions.push({
+            label: 'Simpan offline', tone: 'blue', divider: true, disabled: offlineFull,
+            onPress: () => saveOffline(reff),
+        });
     }
 
     const items = data?.pages.flatMap((page) => page.data) ?? [];
