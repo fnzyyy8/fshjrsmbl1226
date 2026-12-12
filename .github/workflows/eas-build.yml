@@ -100,3 +100,9 @@ jobs:
           eas update --channel preview --platform android --environment preview \
             --message "$(git log -1 --pretty=%s)" --non-interactive
           echo "OTA update published to **preview** after the APK build." >> "$GITHUB_STEP_SUMMARY"
+
+      # Readable stack traces in Sentry for this update (eas update leaves the bundle in dist/).
+      # The token is the SENTRY_AUTH_TOKEN EAS environment variable (sensitive), so no GitHub
+      # secret is needed.
+      - name: Upload source maps to Sentry
+        run: eas env:exec preview 'npx @sentry/expo-upload-sourcemaps dist' --non-interactive
