@@ -2,7 +2,7 @@
   "expo": {
     "name": "JarsByJargas",
     "slug": "jars-mobile",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "jarsmobile",
@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "com.jargas.jarsbyjargas",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
