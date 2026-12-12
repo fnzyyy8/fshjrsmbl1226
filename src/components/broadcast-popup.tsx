@@ -181,7 +181,9 @@ const styles = StyleSheet.create({
   },
   body: { flexGrow: 0 },
   bodyContent: { flexGrow: 0 },
-  image: { width: '100%', backgroundColor: '#F9FAFB' },
+  // A tall image is capped by maxHeight, which narrows the box through aspectRatio:
+  // centre it instead of leaving it against the left edge.
+  image: { width: '100%', alignSelf: 'center', backgroundColor: '#F9FAFB' },
   message: { paddingHorizontal: 18, paddingVertical: 16, fontSize: 14, lineHeight: 21, color: '#374151' },
   footer: {
     flexDirection: 'row',
