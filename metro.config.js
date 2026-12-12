@@ -1,8 +1,9 @@
 const path = require('path');
-const { getDefaultConfig } = require('expo/metro-config');
+// Sentry's Expo config is Expo's default config plus Debug IDs in bundles and source maps.
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 const { withNativewind } = require('nativewind/metro');
 
-const config = withNativewind(getDefaultConfig(__dirname), { inlineRem: 16 });
+const config = withNativewind(getSentryExpoConfig(__dirname), { inlineRem: 16 });
 
 // NativeWind (react-native-css) swaps `react-native` imports for its own wrapper, which does not
 // re-export NativeComponentRegistry. Libraries need it (expo-router, expo-modules-core for
