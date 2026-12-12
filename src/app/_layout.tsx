@@ -1,9 +1,11 @@
 // JS stack (not the native one): its header is the same component the drawer pages use,
 // so form screens and module pages get the same header height and title size.
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
+import * as Sentry from '@sentry/react-native';
 import {Stack} from 'expo-router/js-stack';
 import * as SplashScreen from 'expo-splash-screen';
 import {StatusBar} from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
@@ -13,6 +15,17 @@ import {Brand} from '@/constants/brand';
 import {useForceUpdate} from '@/lib/use-force-update';
 import {useAuth} from '@/stores/auth';
 import '../../global.css'
+
+// Crash and error reports to sentry.io. Off in development and while no DSN is set
+// (EXPO_PUBLIC_SENTRY_DSN in .env.local / EAS env). No personal data is sent.
+const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN?.trim();
+Sentry.init({
+    dsn: sentryDsn,
+    enabled: !!sentryDsn && !__DEV__,
+    environment: Updates.channel || 'development',
+    sendDefaultPii: false,
+    tracesSampleRate: 0.1,
+});
 
 SplashScreen.preventAutoHideAsync();
 
@@ -79,7 +92,7 @@ function RootNavigator() {
     );
 }
 
-export default function RootLayout() {
+function RootLayout() {
     return (
         <AppProviders>
             {/* Navy behind everything: the strip under the status bar (battery, clock) is never
@@ -91,3 +104,6 @@ export default function RootLayout() {
         </AppProviders>
     );
 }
+
+// Catches render crashes and reports them with the component stack.
+export default Sentry.wrap(RootLayout);

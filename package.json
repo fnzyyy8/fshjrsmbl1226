@@ -33,6 +33,7 @@
     "@react-stately/tree": "^3.10.1",
     "@react-stately/utils": "^3.12.1",
     "@react-types/menu": "^3.11.0",
+    "@sentry/react-native": "~8.28.1",
     "@shopify/flash-list": "~2.3.2",
     "@tanstack/react-query": "^5.108.6",
     "axios": "^1.22.0",
