@@ -18,11 +18,25 @@ export function usePushRegistration(): void {
     useEffect(() => {
         if (!token || !userId || Platform.OS === 'web') return;
 
-        registerForPushNotifications().catch((e) => reportClientError('push-register', e));
+        // Device (FCM) token seen last. getExpoPushTokenAsync() fetches the device token too, and that
+        // fires the listener below with the same value: re-registering on it would loop forever.
+        let lastDeviceToken: string | null = null;
+
+        Notifications.getDevicePushTokenAsync()
+            .then(({data}) => {
+                lastDeviceToken = String(data);
+            })
+            .catch(() => {})
+            .finally(() => {
+                registerForPushNotifications().catch((e) => reportClientError('push-register', e));
+            });
 
         // Expo push tokens rarely change, but when they do the server must get the new one.
         // (Permission is already granted then, so this asks nothing.)
-        const sub = Notifications.addPushTokenListener(() => {
+        const sub = Notifications.addPushTokenListener(({data}) => {
+            const deviceToken = String(data);
+            if (deviceToken === lastDeviceToken) return;
+            lastDeviceToken = deviceToken;
             registerForPushNotifications().catch((e) => reportClientError('push-token-refresh', e));
         });
 
