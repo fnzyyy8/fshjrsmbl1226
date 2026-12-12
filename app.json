@@ -107,7 +107,16 @@
       ],
       "@react-native-community/datetimepicker",
       "expo-status-bar",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "note": "Use SENTRY_AUTH_TOKEN env to authenticate with Sentry.",
+          "project": "jars-mobile",
+          "organization": "pgas-solution"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
