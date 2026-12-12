@@ -109,6 +109,13 @@
       "expo-status-bar",
       "expo-sharing",
       [
+        "expo-notifications",
+        {
+          "color": "#1BB379",
+          "defaultChannel": "broadcasts"
+        }
+      ],
+      [
         "@sentry/react-native/expo",
         {
           "url": "https://sentry.io/",

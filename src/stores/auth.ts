@@ -3,6 +3,7 @@ import {File, Paths} from 'expo-file-system';
 import {Platform} from 'react-native';
 import {create} from 'zustand';
 
+import {unregisterPushNotifications} from '@/lib/push-notifications';
 import {clearPersistedQueryCache, restoreQueryCache} from '@/lib/query-client';
 import {ApiError, apiRequest, setTokenGetter, setUnauthorizedHandler, type LoginResponse, type User} from '@/services/api';
 import {secureStorage} from '@/storage/secure-storage';
@@ -133,7 +134,11 @@ export const useAuth = create<AuthState>()((set, get) => {
 
         signOut: async () => {
             try {
-                if (get().token) await apiRequest('/auth/logout', {method: 'POST'});
+                if (get().token) {
+                    // Before /auth/logout: removing the phone's push token needs the signed-in token.
+                    await unregisterPushNotifications();
+                    await apiRequest('/auth/logout', {method: 'POST'});
+                }
             } catch {
                 // Logging out locally is enough if the server cannot be reached.
             }

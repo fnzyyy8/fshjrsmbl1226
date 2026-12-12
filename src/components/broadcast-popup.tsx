@@ -1,9 +1,11 @@
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import { Image } from 'expo-image';
+import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
-import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { Brand } from '@/constants/brand';
+import { isBroadcastNotification } from '@/lib/push-notifications';
 import { API_BASE_URL, apiRequest, type Broadcast } from '@/services/api';
 import { useAuth } from '@/stores/auth';
 
@@ -11,7 +13,8 @@ import { useAuth } from '@/stores/auth';
  * Active broadcasts, same as the web popup: queued oldest first,
  * closing one records it as seen and shows the next.
  * Checked when the signed-in area opens, when the app comes back to the foreground,
- * and every minute while it is open.
+ * every minute while it is open, and right away when a broadcast push notification
+ * arrives or is tapped (a tap on a closed app opens it, and opening loads the list).
  */
 const POLL_MS = 60_000;
 
@@ -48,9 +51,22 @@ export function BroadcastPopup() {
       if (appState === 'active') load();
     });
 
+    const pushSubs =
+      Platform.OS === 'web'
+        ? []
+        : [
+            Notifications.addNotificationReceivedListener((notification) => {
+              if (isBroadcastNotification(notification)) load();
+            }),
+            Notifications.addNotificationResponseReceivedListener((response) => {
+              if (isBroadcastNotification(response.notification)) load();
+            }),
+          ];
+
     return () => {
       clearInterval(timer);
       sub.remove();
+      pushSubs.forEach((s) => s.remove());
     };
   }, [token]);
 

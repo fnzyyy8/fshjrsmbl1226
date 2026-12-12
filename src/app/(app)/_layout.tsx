@@ -5,9 +5,13 @@ import { OfflineBanner } from '@/components/offline-banner';
 import { Sidebar } from '@/components/sidebar';
 import { Brand } from '@/constants/brand';
 import { OfflineSyncProvider } from '@/lib/offline-sync';
+import { usePushRegistration } from '@/lib/use-push-registration';
 
 /** Signed-in area: screens with the sidebar (drawer) and a hamburger button. */
 export default function AppDrawerLayout() {
+  // Push notifications for new broadcasts, also when the app is closed
+  usePushRegistration();
+
   return (
     <OfflineSyncProvider>
       <Drawer
