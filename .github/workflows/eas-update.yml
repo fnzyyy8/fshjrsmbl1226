@@ -65,6 +65,13 @@ jobs:
             --message "$(git log -1 --pretty=%s)" --non-interactive
           echo "OTA update published to **preview** from \`$(git rev-parse --short HEAD)\`." >> "$GITHUB_STEP_SUMMARY"
 
+      # Readable stack traces in Sentry for this update (eas update leaves the bundle in dist/).
+      # The token is the SENTRY_AUTH_TOKEN EAS environment variable (sensitive), so no GitHub
+      # secret is needed.
+      - name: Upload source maps to Sentry
+        if: steps.native.outputs.has_apk == 'true'
+        run: eas env:exec preview 'npx @sentry/expo-upload-sourcemaps dist' --non-interactive
+
       - name: Native code changed
         if: steps.native.outputs.has_apk != 'true'
         run: |
