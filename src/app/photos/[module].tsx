@@ -14,6 +14,7 @@ import {Button, ButtonText} from "@/components/ui/button";
 import {StampCamera} from "@/components/camera/stamp-camera";
 import * as DocumentPicker from "expo-document-picker";
 import {pdfThumbnail} from "@/domains/photos/pdf-thumbnail";
+import {SavedPhotoPreview} from "@/domains/photos/components/saved-photo-preview";
 import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
 import {type ExtraField, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
 import {deleteModulePhoto, type ModuleFields, modulePhotoRequest, moduleSaveRequest} from "@/domains/modules/api";
@@ -237,19 +238,7 @@ export default function PhotosScreen() {
                                                 ) :
                                                 saved?.photos[slot.key] ? (
                                                     // Already on the server: Kamera / Upload replaces it.
-                                                    <VStack space="xs" className="rounded-md bg-green-50 p-3">
-                                                        <HStack space="sm" className="items-center">
-                                                            <FontAwesome6 name="circle-check" size={14} color="#15803d"/>
-                                                            <Text className="text-sm text-green-800">
-                                                                Sudah diunggah · {saved.photos[slot.key].status ?? '-'}
-                                                            </Text>
-                                                        </HStack>
-                                                        {!!saved.photos[slot.key].rejection_reason && (
-                                                            <Text className="text-xs text-red-600">
-                                                                Ditolak: {saved.photos[slot.key].rejection_reason}
-                                                            </Text>
-                                                        )}
-                                                    </VStack>
+                                                    <SavedPhotoPreview photo={saved.photos[slot.key]}/>
                                                 ) :
                                                 <Text className="text-sm text-slate-400">Belum ada Foto</Text>
                                 }
