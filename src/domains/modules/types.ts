@@ -38,7 +38,7 @@ export type ModuleDetail = {
     notes: string | null;
     status: string | null;
     module_status: string | null;
-    /** Material counts plus the SR text fields (jenis_tapping, no_seri_mgrt, merk_brand_mgrt). */
+    /** Material counts plus the SR text fields (jenis_tapping, no_seri_mgrt, merk_brand_mgrt, nama_operator). */
     materials: Record<string, string | number | null>;
     /** Uploaded photos by slot key. */
     photos: Record<string, { url: string | null, status: string | null, rejection_reason: string | null }>;

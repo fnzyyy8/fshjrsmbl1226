@@ -12,7 +12,7 @@ import {router, Stack, useLocalSearchParams} from "expo-router";
 import {CustomerLookupCard} from "@/domains/customers/components/customer-lookup-card";
 import {normalizeReffId} from "@/domains/customers/api";
 import type {CustomerLookup} from "@/domains/customers/types";
-import {type ExtraField, INPUT_MODULES, type InputModule, type ModuleFormValues} from "@/domains/modules/config";
+import {type ExtraField, extraFieldRules, INPUT_MODULES, type InputModule, type ModuleFormValues} from "@/domains/modules/config";
 import {useFieldOptions} from "@/domains/modules/options";
 
 
@@ -108,9 +108,10 @@ export default function CreateModuleScreen() {
                             key={field.key}
                             control={form.control}
                             name={`extra.${field.key}`}
-                            label={field.label}
+                            label={field.required ? `${field.label} *` : field.label}
                             placeholder={field.placeholder}
-                            maxLength={50}
+                            maxLength={field.maxLength ?? 50}
+                            rules={extraFieldRules(field)}
                         />
                     ))}
                     <FormTextField

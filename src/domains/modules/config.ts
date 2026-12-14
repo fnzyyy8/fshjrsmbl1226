@@ -1,9 +1,17 @@
 /**
  * Extra field on the first step, sent under its backend column name.
  * `picker`: a fixed list of choices that comes from the server (the field's "in:" rule, see
- * domains/modules/options.ts), so it is never written in the app. Otherwise free text.
+ * domains/modules/options.ts), so it is never written in the app. Otherwise free text, at most
+ * `maxLength` characters (50 by default). `required`: the form cannot go on while it is empty.
  */
-export type ExtraField = { key: string, label: string, placeholder?: string, picker?: boolean };
+export type ExtraField = {
+    key: string, label: string, placeholder?: string, picker?: boolean, required?: boolean, maxLength?: number
+};
+
+/** Rules for a free-text extra field: "<label> wajib diisi" when required. */
+export function extraFieldRules(field: ExtraField) {
+    return field.required ? {required: `${field.label} wajib diisi`} : undefined
+}
 
 /**
  * Input modules that have a form in the app. The key is the API slug (POST /sk, /sr, /gas-in),
@@ -23,11 +31,13 @@ export const INPUT_MODULES = {
         dateField: 'tanggal_pemasangan',
         dateLabel: 'Tanggal Pemasangan',
         hasMaterial: true,
-        // Optional in SrDataController@store (nullable; text max 50 characters).
+        // Optional in SrDataController@store (nullable; text max 50 characters), except the
+        // operator's name (required here and on the web form, max 100 characters).
         extraFields: [
             {key: 'jenis_tapping', label: 'Jenis Tapping', placeholder: '(Opsional)', picker: true},
             {key: 'merk_brand_mgrt', label: 'Merk MGRT', placeholder: '(Opsional)'},
             {key: 'no_seri_mgrt', label: 'Nomor Seri MGRT', placeholder: '(Opsional)'},
+            {key: 'nama_operator', label: 'Nama Operator', placeholder: 'Nama operator yang memasang SR', required: true, maxLength: 100},
         ],
     },
     'gas-in': {

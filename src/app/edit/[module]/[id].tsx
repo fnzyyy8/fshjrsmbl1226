@@ -12,7 +12,7 @@ import {Button, ButtonText} from "@/components/ui/button";
 import {Text} from "@/components/ui/text";
 import {VStack} from "@/components/ui/vstack";
 import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
-import {type ExtraField, INPUT_MODULES, type InputModule, type ModuleFormValues} from "@/domains/modules/config";
+import {type ExtraField, extraFieldRules, INPUT_MODULES, type InputModule, type ModuleFormValues} from "@/domains/modules/config";
 import {useFieldOptions} from "@/domains/modules/options";
 import {useModuleDetail} from "@/domains/modules/queries";
 
@@ -82,7 +82,8 @@ export default function EditModuleScreen() {
                     if (!field.picker) {
                         return (
                             <FormTextField key={field.key} control={form.control} name={`extra.${field.key}`}
-                                           label={field.label} placeholder={field.placeholder} maxLength={50}/>
+                                           label={field.required ? `${field.label} *` : field.label} placeholder={field.placeholder}
+                                           maxLength={field.maxLength ?? 50} rules={extraFieldRules(field)}/>
                         )
                     }
                     const choices = fieldOptions.options[field.key] ?? []
