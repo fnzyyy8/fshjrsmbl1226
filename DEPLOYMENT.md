@@ -29,7 +29,7 @@ Build dan update hanya lewat GitHub Actions (`.github/workflows/`), bukan dari l
 |---|---|---|
 | `ci.yml` | Setiap PR | `tsc --noEmit` + `expo lint src` |
 | `eas-update.yml` (EAS Update) | Otomatis setiap merge ke `master` | OTA ke channel `preview`, hanya bila sudah ada APK dengan native fingerprint yang sama |
-| `eas-build.yml` (EAS Build (APK)) | Manual | `eas build --local` di runner (tanpa kuota EAS) → GitHub Release `apk-preview-N` → OTA |
+| `eas-build.yml` (EAS Build (APK)) | Manual | `eas build --local` di runner (tanpa kuota EAS) → GitHub Release `apk-preview-<versi>` → OTA |
 
 ### 1.1 Perubahan JS saja (tanpa build)
 
@@ -53,7 +53,8 @@ naik versi SDK Expo.
    EAS Update akan melewati OTA dengan peringatan **"Native code changed"**: normal.
 3. GitHub → **Actions** → **EAS Build (APK)** → **Run workflow**, isi catatan perubahan, jalankan.
 4. Tunggu ±40 menit. Workflow: tsc + lint → cek fingerprint dan versi → build APK → GitHub Release
-   `apk-preview-N` (prerelease) → OTA.
+   `apk-preview-<versi>` (prerelease, mis. `apk-preview-1.4.2`, file `jars-preview-1.4.2.apk`) → OTA.
+   Versi yang sama dibuild ulang (native sama) diberi nomor run: `apk-preview-1.4.2-8`.
 5. Unduh APK dari **Releases**, pasang di HP lapangan. APK menimpa versi lama tanpa menghapus data.
 
 **Tanda harus 1.2:** setelah merge, ringkasan workflow EAS Update berisi "Native code changed".
@@ -74,6 +75,12 @@ naik versi SDK Expo.
 2. Pastikan env `development` **tidak** berisi `EXPO_PUBLIC_API_URL` (kalau ada, JARS Dev memakai server produksi):
    ```powershell
    npx eas-cli@latest env:list --environment development
+   ```
+   Daftar itu harus berisi `GOOGLE_SERVICES_DEV_JSON` (tipe file, secret). `google-services.dev.json` tidak ada di
+   git karena repo publik; build EAS mengambilnya dari variabel ini, Metro lokal dari file di root proyek. Setelah
+   key Firebase diganti, unduh ulang file itu dari Firebase Console lalu perbarui variabelnya:
+   ```powershell
+   npx eas-cli@latest env:update --variable-environment development --variable-name GOOGLE_SERVICES_DEV_JSON --type file --value ./google-services.dev.json
    ```
 3. Build (butuh internet, memakai kuota build EAS):
    ```powershell
