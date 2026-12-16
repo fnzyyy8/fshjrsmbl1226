@@ -1,9 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import {useEffect} from 'react';
-import {Platform} from 'react-native';
 
 import {reportClientError} from '@/lib/error-report';
-import {registerForPushNotifications} from '@/lib/push-notifications';
+import {pushSupported, registerForPushNotifications} from '@/lib/push-notifications';
 import {useAuth} from '@/stores/auth';
 
 /**
@@ -16,7 +15,8 @@ export function usePushRegistration(): void {
     const userId = user?.id;
 
     useEffect(() => {
-        if (!token || !userId || Platform.OS === 'web') return;
+        // Expo Go / emulator / web: no remote push (addPushTokenListener throws in Expo Go on Android).
+        if (!token || !userId || !pushSupported()) return;
 
         // Device (FCM) token seen last. getExpoPushTokenAsync() fetches the device token too, and that
         // fires the listener below with the same value: re-registering on it would loop forever.
@@ -33,13 +33,19 @@ export function usePushRegistration(): void {
 
         // Expo push tokens rarely change, but when they do the server must get the new one.
         // (Permission is already granted then, so this asks nothing.)
-        const sub = Notifications.addPushTokenListener(({data}) => {
-            const deviceToken = String(data);
-            if (deviceToken === lastDeviceToken) return;
-            lastDeviceToken = deviceToken;
-            registerForPushNotifications().catch((e) => reportClientError('push-token-refresh', e));
-        });
+        // Guarded: should an Expo Go build slip past pushSupported(), the throw must not crash the app.
+        let sub: Notifications.EventSubscription | null = null;
+        try {
+            sub = Notifications.addPushTokenListener(({data}) => {
+                const deviceToken = String(data);
+                if (deviceToken === lastDeviceToken) return;
+                lastDeviceToken = deviceToken;
+                registerForPushNotifications().catch((e) => reportClientError('push-token-refresh', e));
+            });
+        } catch (e) {
+            reportClientError('push-token-listener', e);
+        }
 
-        return () => sub.remove();
+        return () => sub?.remove();
     }, [token, userId]);
 }
