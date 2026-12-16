@@ -40,7 +40,7 @@ export function ModuleList({module}: { module: ModuleListKey }) {
     const user = useAuth((s) => s.user);
     const createSlug = inputModuleOf(module);
     const canCreate = !!createSlug && (user?.modules ?? []).some((m) => m.key === module);
-    // Card tapped: Detail (everyone) / Edit (accounts with this module) / Hapus (admin, super admin) in a bottom sheet.
+    // Card tapped: Detail (everyone) / Edit (accounts with this module) / Hapus (super admin, after the documentation is cancelled) in a bottom sheet.
     const canDelete = can.deleteModule(user);
     const [selected, setSelected] = useState<ModuleListItem | null>(null);
     const name = config.title.replace(' Form', '');
@@ -52,7 +52,7 @@ export function ModuleList({module}: { module: ModuleListKey }) {
         const ok = await confirmDialog(
             `Hapus ${name}?`,
             `${item.reff_id_pelanggan} – ${item.nama_pelanggan ?? ''}
-Data ${name} dan semua fotonya ikut terhapus dan tidak bisa dikembalikan.`,
+Data ${name} terhapus dan tidak bisa dikembalikan. Foto/dokumennya harus sudah dibatalkan di web.`,
             'Hapus',
         );
         if (!ok) return;
