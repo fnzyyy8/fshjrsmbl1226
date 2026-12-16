@@ -50,6 +50,9 @@ yarn-error.*
 # local env files
 .env*.local
 
+# Firebase client of the dev app: EAS file env GOOGLE_SERVICES_DEV_JSON (see app.config.ts)
+google-services.dev.json
+
 # typescript
 *.tsbuildinfo
 

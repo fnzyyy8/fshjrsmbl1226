@@ -75,6 +75,12 @@ naik versi SDK Expo.
    ```powershell
    npx eas-cli@latest env:list --environment development
    ```
+   Daftar itu harus berisi `GOOGLE_SERVICES_DEV_JSON` (tipe file, secret). `google-services.dev.json` tidak ada di
+   git karena repo publik; build EAS mengambilnya dari variabel ini, Metro lokal dari file di root proyek. Setelah
+   key Firebase diganti, unduh ulang file itu dari Firebase Console lalu perbarui variabelnya:
+   ```powershell
+   npx eas-cli@latest env:update --variable-environment development --variable-name GOOGLE_SERVICES_DEV_JSON --type file --value ./google-services.dev.json
+   ```
 3. Build (butuh internet, memakai kuota build EAS):
    ```powershell
    npx eas-cli@latest build --profile development --platform android

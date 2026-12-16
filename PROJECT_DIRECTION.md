@@ -780,6 +780,9 @@ npx eas-cli@latest env:list --environment development   # EXPO_PUBLIC_API_URL ha
 npx eas-cli@latest build --profile development --platform android
 ```
 
+`google-services.dev.json` tidak di-commit (repo publik): EAS memakai variabel file `GOOGLE_SERVICES_DEV_JSON`
+(environment `development`), Metro lokal memakai file di root proyek. Lihat `DEPLOYMENT.md` 2.1.
+
 **Development: kerja sehari-hari**
 
 1. Nyalakan aergas di laptop (`jars-app`, port 8000). HP dan laptop di Wi-Fi yang sama.
