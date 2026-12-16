@@ -42,7 +42,7 @@ export function ModuleCard({module, onPress}: Props) {
                             </View>
                         ) : (
                             <View style={styles.action}>
-                                <FontAwesome6 name="circle-plus" size={14} color={Brand.green}/>
+                                <FontAwesome6 name={module.key === 'customers' ? 'list' : 'circle-plus'} size={14} color={Brand.green}/>
                                 <Text style={styles.actionText}>{module.action}</Text>
                             </View>
                         )}

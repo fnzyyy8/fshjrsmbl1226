@@ -17,13 +17,28 @@ import {useAuth} from '@/stores/auth';
 import {inputModuleOf} from '@/domains/modules/config';
 import {hasServerPickers, refreshFieldOptions} from '@/domains/modules/options';
 
+/**
+ * The Calon Pelanggan card opens the customer list in the app (the web card still opens the
+ * create form), so its server text "Buat Data Calon Pelanggan" is replaced here.
+ */
+const CARD_TEXT: Record<string, { action: string, description: string, icon: string }> = {
+    customers: {
+        action: 'Lihat Data Calon Pelanggan',
+        description: 'Daftar calon pelanggan beserta aksi SK, SR, dan Gas In.',
+        icon: 'users',
+    },
+};
+
 /** Web-only modules not offered in the app (jalur is done on the web). */
 const HIDDEN_MODULES = ['jalur_lowering', 'jalur_joint'];
 
-/** Modules whose form is already in the app open it directly; the others show the module screen. */
+/**
+ * Calon Pelanggan opens the customer list (offline: the customers saved on the phone);
+ * modules whose form is already in the app open it directly; the others show the module screen.
+ */
 function openModule(key: string) {
     if (key === 'customers') {
-        router.push('/customers/create');
+        router.push('/customers');
         return;
     }
     const inputModule = inputModuleOf(key);
@@ -49,7 +64,9 @@ export default function ModuleMenuScreen() {
 
     if (!user) return null;
 
-    const modules = (user.modules ?? []).filter((m) => !HIDDEN_MODULES.includes(m.key));
+    const modules = (user.modules ?? [])
+        .filter((m) => !HIDDEN_MODULES.includes(m.key))
+        .map((m) => ({...m, ...CARD_TEXT[m.key]}));
     const twoColumns = width >= 640 && modules.length > 1;
     const displayName = user.full_name || user.name;
 
