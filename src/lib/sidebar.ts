@@ -92,6 +92,7 @@ export function buildSidebar(user: User): SidebarSection[] {
 /** Bottom block of the sidebar, same for every account (as on the web). */
 export const sidebarFooter: SidebarItem[] = [
     {key: 'profile', label: 'My Profile', icon: 'user', href: '/profile'},
+    {key: 'tasks', label: 'Tugas Anda', icon: 'file-signature', href: '/tasks'},
     {key: 'device', label: 'Izin Aplikasi', icon: 'mobile-screen', href: '/device'},
 ];
 

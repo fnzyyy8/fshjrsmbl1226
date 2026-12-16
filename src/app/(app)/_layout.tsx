@@ -29,6 +29,7 @@ export default function AppDrawerLayout() {
         <Drawer.Screen name="customers" options={{ title: 'Data Calon Pelanggan' }} />
         <Drawer.Screen name="projects" options={{ title: 'Proyek' }} />
         <Drawer.Screen name="profile" options={{ title: 'My Profile' }} />
+        <Drawer.Screen name="tasks" options={{ title: 'Tugas Anda' }} />
         <Drawer.Screen name="offline" options={{ title: 'Data Offline' }} />
         <Drawer.Screen name="device" options={{ title: 'Izin Aplikasi' }} />
         <Drawer.Screen name="page/[key]" options={{ title: 'JARS' }} />
