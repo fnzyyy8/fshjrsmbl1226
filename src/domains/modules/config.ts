@@ -3,14 +3,51 @@
  * `picker`: a fixed list of choices that comes from the server (the field's "in:" rule, see
  * domains/modules/options.ts), so it is never written in the app. Otherwise free text, at most
  * `maxLength` characters (50 by default). `required`: the form cannot go on while it is empty.
+ * `kind`: "month" is typed as MM/YYYY and sent as YYYY-MM; "decimal" takes a number (a comma
+ * is sent as a dot).
  */
 export type ExtraField = {
-    key: string, label: string, placeholder?: string, picker?: boolean, required?: boolean, maxLength?: number
+    key: string, label: string, placeholder?: string, picker?: boolean, required?: boolean, maxLength?: number,
+    kind?: 'month' | 'decimal',
 };
 
-/** Rules for a free-text extra field: "<label> wajib diisi" when required. */
+const MONTH_INPUT = /^(0[1-9]|1[0-2])\/(\d{4})$/
+const DECIMAL_INPUT = /^-?\d+([.,]\d+)?$/
+
+/** Rules for a free-text extra field: "<label> wajib diisi" when required, and the format of its kind. */
 export function extraFieldRules(field: ExtraField) {
-    return field.required ? {required: `${field.label} wajib diisi`} : undefined
+    return {
+        required: field.required ? `${field.label} wajib diisi` : false,
+        validate: (value: unknown) => {
+            const text = String(value ?? '').trim()
+            if (!text) return true
+            if (field.kind === 'month' && !MONTH_INPUT.test(text)) return 'Isi bulan/tahun, mis. 12/2026'
+            if (field.kind === 'decimal' && !DECIMAL_INPUT.test(text)) return 'Isi angka, mis. 12,5'
+            return true
+        },
+    }
+}
+
+/** Keyboard of a free-text extra field: numbers for "month" and "decimal". */
+export function extraFieldKeyboard(field: ExtraField): 'default' | 'numbers-and-punctuation' | 'decimal-pad' {
+    if (field.kind === 'month') return 'numbers-and-punctuation'
+    return field.kind === 'decimal' ? 'decimal-pad' : 'default'
+}
+
+/** The value typed in the form as the server stores it (MM/YYYY → YYYY-MM, 12,5 → 12.5). */
+export function extraToApi(field: ExtraField, value: string): string {
+    const text = value.trim()
+    const month = MONTH_INPUT.exec(text)
+    if (field.kind === 'month' && month) return `${month[2]}-${month[1]}`
+    if (field.kind === 'decimal') return text.replace(',', '.')
+    return text
+}
+
+/** A saved value as the form shows it (YYYY-MM → MM/YYYY). */
+export function extraFromApi(field: ExtraField, value: string | number | null | undefined): string {
+    const text = value === null || value === undefined ? '' : String(value)
+    const month = /^(\d{4})-(\d{2})$/.exec(text)
+    return field.kind === 'month' && month ? `${month[2]}/${month[1]}` : text
 }
 
 /**
@@ -24,6 +61,8 @@ export const INPUT_MODULES = {
         dateField: 'tanggal_instalasi',
         dateLabel: 'Tanggal Instalasi',
         hasMaterial: true,
+        // Isometric source picker on the first step (domains/modules/isometric.ts).
+        isometric: true,
         extraFields: [],
     },
     sr: {
@@ -31,6 +70,7 @@ export const INPUT_MODULES = {
         dateField: 'tanggal_pemasangan',
         dateLabel: 'Tanggal Pemasangan',
         hasMaterial: true,
+        isometric: true,
         // Optional in SrDataController@store (nullable; text max 50 characters), except the
         // operator's name (required here and on the web form, max 100 characters).
         extraFields: [
@@ -46,10 +86,17 @@ export const INPUT_MODULES = {
         dateLabel: 'Tanggal Gas In',
         // Gas In has no material counts: the form goes straight to the photos.
         hasMaterial: false,
-        extraFields: [],
+        isometric: false,
+        // Gas meter readings, all optional (GasInData::meterRules on the server).
+        extraFields: [
+            {key: 'awal_kalibrasi', label: 'Awal Kalibrasi (bulan/tahun)', placeholder: '12/2026', kind: 'month', maxLength: 7},
+            {key: 'stand_meter_awal', label: 'Stand Meter Awal (m³)', placeholder: '(Opsional)', kind: 'decimal', maxLength: 15},
+            {key: 'tekanan', label: 'Tekanan (mbar)', placeholder: '(Opsional)', kind: 'decimal', maxLength: 10},
+            {key: 'suhu', label: 'Suhu (°C)', placeholder: '(Opsional)', kind: 'decimal', maxLength: 7},
+        ],
     },
 } satisfies Record<string, {
-    title: string, dateField: string, dateLabel: string, hasMaterial: boolean, extraFields: ExtraField[]
+    title: string, dateField: string, dateLabel: string, hasMaterial: boolean, isometric: boolean, extraFields: ExtraField[]
 }>
 
 export type InputModule = keyof typeof INPUT_MODULES
@@ -67,4 +114,6 @@ export type ModuleFormValues = {
     notes: string;
     /** The module's extraFields, by backend column name. */
     extra: Record<string, string>;
+    /** SK / SR: aplikasi | gambar | scan (domains/modules/isometric.ts). */
+    isometric_source?: string;
 }

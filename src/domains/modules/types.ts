@@ -40,6 +40,10 @@ export type ModuleDetail = {
     module_status: string | null;
     /** Material counts plus the SR text fields (jenis_tapping, no_seri_mgrt, merk_brand_mgrt, nama_operator). */
     materials: Record<string, string | number | null>;
+    /** SK / SR: aplikasi | gambar | scan; null when none was chosen (and Gas In). */
+    isometric_source?: string | null;
+    /** A signed BA locks the header and materials (the server refuses the update); the message, else null. */
+    data_lock?: string | null;
     /** Uploaded photos by slot key. */
     photos: Record<string, { url: string | null, status: string | null, rejection_reason: string | null }>;
 };

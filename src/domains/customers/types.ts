@@ -32,6 +32,10 @@ export type CustomerDetail = CustomerListItem & {
     validated_at: string | null;
     tanggal_registrasi: string | null;
     updated_at?: string | null;
+    /** Decimal text from the server; null or 0 = no position yet. */
+    latitude?: string | number | null;
+    longitude?: string | number | null;
+    coordinate_source?: string | null;
 };
 
 /** Values of the "Tambah/Edit Calon Pelanggan" form ('' = empty). */
