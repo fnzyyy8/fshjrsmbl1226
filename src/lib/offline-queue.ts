@@ -166,7 +166,10 @@ export const offlineQueue = {
       }
       const ext = f.name.includes('.') ? f.name.split('.').pop() : 'jpg';
       const copy = new File(queueDir(), `${id}-${i}.${ext}`);
-      await new File(f.uri).copy(copy);
+      const source = new File(f.uri);
+      // A clear message instead of the native "FileSystemFile.copy has been rejected".
+      if (!source.exists) throw new Error(`File ${f.name} tidak ditemukan di HP. Ambil ulang fotonya.`);
+      await source.copy(copy);
       files.push({ ...f, uri: copy.uri });
     }
 

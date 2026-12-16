@@ -14,6 +14,7 @@ import {MATERIAL_MODULES, type MaterialModule} from "@/domains/material/items";
 import {type ExtraField, extraFieldRules, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
 import {useFieldOptions} from "@/domains/modules/options";
 import type {QueueItem} from "@/lib/offline-queue";
+import {useScreenPadding} from "@/lib/use-screen-padding";
 
 type Props = {
     module: InputModule;
@@ -28,6 +29,7 @@ type Props = {
  * The customer cannot change here; a wrong customer is deleted and made again.
  */
 export function ModuleFixForm({module, item, onSave}: Props) {
+    const screenPadding = useScreenPadding();
     const input = INPUT_MODULES[module];
     const material = MATERIAL_MODULES[module as MaterialModule];
     const fieldOptions = useFieldOptions(module);
@@ -50,7 +52,7 @@ export function ModuleFixForm({module, item, onSave}: Props) {
     const save = form.handleSubmit((values) => onSave({...item.fields, ...values}));
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <VStack space="xl">
                 <VStack space="xs" className="rounded-xl border border-slate-200 bg-white p-4">
                     <Text size="sm" className="text-slate-500">Reff ID Pelanggan</Text>

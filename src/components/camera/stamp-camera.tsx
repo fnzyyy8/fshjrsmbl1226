@@ -73,9 +73,14 @@ export function StampCamera({label, stamp = true, customerName, reff, onConfirm}
 
     async function takenPhoto() {
         const takenAt = new Date();
-        const picture = await camera.current?.takePictureAsync({quality: 0.8})
-        if (picture) {
-            setPhoto({uri: (picture).uri, takenAt, width: picture.width, height: picture.height})
+        try {
+            const picture = await camera.current?.takePictureAsync({quality: 0.8})
+            if (picture) {
+                setPhoto({uri: (picture).uri, takenAt, width: picture.width, height: picture.height})
+            }
+        } catch {
+            // expo-camera rejects with "Failed to capture image" (camera busy or not ready yet).
+            void notify('Gagal mengambil foto', 'Tunggu sebentar, lalu tekan tombol kamera lagi.')
         }
     }
 

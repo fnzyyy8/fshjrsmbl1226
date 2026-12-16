@@ -9,12 +9,14 @@ import {fixTargetOf, waitingOn} from "@/domains/sync-failed/fix";
 import {confirmDialog} from "@/lib/dialog";
 import {offlineQueue, useQueueItems} from "@/lib/offline-queue";
 import {useAuth} from "@/stores/auth";
+import {useScreenPadding} from "@/lib/use-screen-padding";
 
 /**
  * "Gagal Kirim": data saved offline that the server refused (validation, duplicate...).
  * Each one says why; Perbaiki opens its form with the server's messages, then it goes back in line.
  */
 export default function SyncFailedScreen() {
+    const screenPadding = useScreenPadding();
     const user = useAuth((s) => s.user);
     const all = useQueueItems();
     const failed = all.filter((i) => i.userId === user?.id && i.status === 'failed');
@@ -37,7 +39,7 @@ export default function SyncFailedScreen() {
     }
 
     return (
-        <ScrollView contentContainerStyle={{padding: 16}}>
+        <ScrollView contentContainerStyle={screenPadding}>
             <Stack.Screen options={{title: 'Gagal Kirim'}}/>
             {failed.length === 0 ? (
                 <VStack space="md" className="mt-10 items-center">
