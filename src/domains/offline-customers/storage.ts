@@ -1,3 +1,4 @@
+import {deleteCachedBaPdfs} from '@/domains/ba-signatures/api';
 import type {CustomerLookup} from '@/domains/customers/types';
 import type {User} from '@/services/api';
 import {secureStorage} from '@/storage/secure-storage';
@@ -79,6 +80,16 @@ async function purgeExpired(): Promise<IndexEntry[]> {
     if (live.length !== index.length) {
         const dead = index.filter((e) => !live.includes(e));
         await Promise.all(dead.map((e) => secureStorage.remove(e.key).catch(() => undefined)));
+        // Their BA PDFs hold the same personal data: remove them too (unless another entry still uses them).
+        for (const e of dead) {
+            if (!live.some((l) => l.reff === e.reff)) {
+                try {
+                    deleteCachedBaPdfs(e.reff);
+                } catch {
+                    // A missing folder is fine.
+                }
+            }
+        }
         await writeIndex(live);
     }
     return live;

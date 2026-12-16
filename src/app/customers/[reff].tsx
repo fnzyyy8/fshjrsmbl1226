@@ -13,6 +13,7 @@ import {Input, InputField} from '@/components/ui/input';
 import {Text} from '@/components/ui/text';
 import {VStack} from '@/components/ui/vstack';
 import {Brand} from '@/constants/brand';
+import {BaSignatureCard} from '@/domains/ba-signatures/components/ba-signature-card';
 import {rejectCustomer, validateCustomer} from '@/domains/customers/api';
 import {customerKeys, useCustomer} from '@/domains/customers/queries';
 import {JENIS_PELANGGAN, STATUS_LABEL} from '@/domains/customers/types';
@@ -21,6 +22,7 @@ import {confirmDialog, notify} from '@/lib/dialog';
 import {ensureOnline} from '@/lib/offline-sync';
 import {can} from '@/lib/roles';
 import {useAuth} from '@/stores/auth';
+import {useScreenPadding} from '@/lib/use-screen-padding';
 
 function Row({label, value}: { label: string; value?: string | null }) {
     return (
@@ -40,6 +42,7 @@ const MODULES = [
 
 /** Route: /customers/00123456. Customer data plus validate / reject / edit (delete: action sheet of the list). */
 export default function CustomerDetailScreen() {
+    const screenPadding = useScreenPadding();
     const {reff} = useLocalSearchParams<{ reff: string }>();
     const user = useAuth((s) => s.user);
     const queryClient = useQueryClient();
@@ -93,7 +96,7 @@ export default function CustomerDetailScreen() {
     const rtRw = [c.rt && `RT ${c.rt}`, c.rw && `RW ${c.rw}`].filter(Boolean).join(' / ');
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <VStack space="lg">
                 <Card className="rounded-xl border border-slate-200 bg-white p-4">
                     <Heading size="md" className="text-slate-900">{c.nama_pelanggan}</Heading>
@@ -143,6 +146,8 @@ export default function CustomerDetailScreen() {
                         );
                     })}
                 </Card>
+
+                <BaSignatureCard reff={c.reff_id_pelanggan}/>
 
                 {can.manageCustomer(user) && c.status === 'pending' && (
                     <Card className="rounded-xl border border-slate-200 bg-white p-4">

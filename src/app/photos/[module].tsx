@@ -7,35 +7,34 @@ import {VStack} from "@/components/ui/vstack";
 import {Card} from "@/components/ui/card";
 import {HStack} from "@/components/ui/hstack";
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
-import {useRef, useState} from "react";
+import {useEffect, useState} from "react";
 import {pickPhoto} from "@/lib/permissions";
 import {Image} from "expo-image";
 import {Button, ButtonText} from "@/components/ui/button";
 import {StampCamera} from "@/components/camera/stamp-camera";
 import * as DocumentPicker from "expo-document-picker";
 import {pdfThumbnail} from "@/domains/photos/pdf-thumbnail";
+import {clearOldPickedFiles, keepPickedFile} from "@/domains/photos/picked-files";
 import {SavedPhotoPreview} from "@/domains/photos/components/saved-photo-preview";
 import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
-import {type ExtraField, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
-import {deleteModulePhoto, type ModuleFields, modulePhotoRequest, moduleSaveRequest, submitModuleDrafts} from "@/domains/modules/api";
-import {offlineQueue, RECORD_PLACEHOLDER, sendOnline, sendOrQueue, type NewQueueItem} from "@/lib/offline-queue";
-import {useAuth} from "@/stores/auth";
+import {type InputModule} from "@/domains/modules/config";
+import {deleteModulePhoto} from "@/domains/modules/api";
+import type {PickedFile} from "@/domains/modules/save-module";
 import {customerKeys} from "@/domains/customers/queries";
 import {confirmDialog, notify} from "@/lib/dialog";
 import {ensureOnline} from "@/lib/offline-sync";
-import {ApiError} from "@/services/api";
 import {useModuleDetail} from "@/domains/modules/queries";
+import {useScreenPadding} from "@/lib/use-screen-padding";
+import {ISOMETRIC_SLOT, ISOMETRIC_WEB_MESSAGE, photoSlotsFor} from "@/domains/modules/isometric";
+import {useAuth} from "@/stores/auth";
+import {can} from "@/lib/roles";
 
 
 type SlotFile = { uri: string, pdfName?: string, thumb?: string }
 
-/** Ties a record and its photos together in the offline queue (see RECORD_PLACEHOLDER). */
-function newGroupId(prefix: string): string {
-    return `${prefix}-${Date.now()}`
-}
-
 
 export default function PhotosScreen() {
+    const screenPadding = useScreenPadding();
     // id: editing a saved record; its uploaded photos count as filled until replaced.
     // Everything the earlier steps sent: tanggal, notes, extra fields by column name, materials (JSON).
     const params = useLocalSearchParams<Record<string, string | undefined>>()
@@ -43,20 +42,26 @@ export default function PhotosScreen() {
     const {data: saved} = useModuleDetail(id ? moduleKey as InputModule : undefined, id)
 
     const config = PHOTO_MODULES[moduleKey as PhotoModule]
+    // The chosen isometric source decides the isometric slot ("aplikasi": none, drawn on the web).
+    const slots = config ? photoSlotsFor(moduleKey as PhotoModule, params.isometric_source) : []
 
     const [photos, setPhotos] = useState<Record<string, SlotFile>>({})
     const [cameraSlot, setCameraSlot] = useState<PhotoSlot | null>(null)
-    const [sending, setSending] = useState(false)
-    // Record made by an earlier try that failed on a photo: a retry updates it instead of a duplicate.
-    const [createdId, setCreatedId] = useState<number | null>(null)
-    // Slots already uploaded by an earlier try: a retry skips them.
-    const sentSlots = useRef(new Set<string>())
     const queryClient = useQueryClient()
+    // Only a super admin removes a photo (picked or saved); others replace it with a new one.
+    const canRemove = can.removePhoto(useAuth((s) => s.user))
 
-    function savePhoto(key: string, file: SlotFile) {
-        setPhotos((prev) => ({...prev, [key]: file}))
-        // A new file for the slot must be sent again.
-        sentSlots.current.delete(key)
+    // Copies of flows left unsaved a week ago go (see domains/photos/picked-files.ts).
+    useEffect(() => clearOldPickedFiles(), [])
+
+    /** The slot's file, first copied into the app's own folder so it survives until Simpan Draft. */
+    async function savePhoto(key: string, file: SlotFile) {
+        try {
+            const uri = await keepPickedFile(file.uri)
+            setPhotos((prev) => ({...prev, [key]: {...file, uri}}))
+        } catch (e) {
+            await notify('Gagal menyimpan foto', e instanceof Error ? e.message : 'Ambil ulang fotonya.')
+        }
     }
 
     /** Clears the file picked for the slot (like "Hapus" on the web). */
@@ -66,7 +71,6 @@ export default function PhotosScreen() {
             delete rest[key]
             return rest
         })
-        sentSlots.current.delete(key)
     }
 
     /** Deletes the photo already on the server (edit only): needs a connection, asks first. */
@@ -87,23 +91,21 @@ export default function PhotosScreen() {
         }
     }
 
+    /**
+     * Only the isometric slot takes a file: a PDF scan, or a gallery image when the source is
+     * "gambar" (which may also use the camera). Documentation photos come from the camera only.
+     */
     async function upload(slot: PhotoSlot) {
         if (slot.pdf) {
-            const result = await DocumentPicker.getDocumentAsync({type: ['image/*', 'application/pdf']})
+            const result = await DocumentPicker.getDocumentAsync({type: 'application/pdf'})
             if (result.canceled) return
             const file = result.assets[0]
-            const isPdf = file.mimeType === 'application/pdf'
-            const thumb = isPdf ? await pdfThumbnail(file.uri) : undefined
-
-            savePhoto(slot.key, {
-                uri: file.uri,
-                pdfName: isPdf ? file.name : undefined, thumb
-            })
+            await savePhoto(slot.key, {uri: file.uri, pdfName: file.name, thumb: await pdfThumbnail(file.uri)})
             return
         }
         const picked = await pickPhoto()
         if (picked) {
-            savePhoto(slot.key, {uri: picked.uri})
+            await savePhoto(slot.key, {uri: picked.uri})
         }
     }
 
@@ -115,103 +117,34 @@ export default function PhotosScreen() {
         return !!saved?.photos[key] && status !== 'tracer_rejected' && status !== 'cgp_rejected'
     }
 
-    // Last page of the flow: complete = every slot has a file, so the data can be sent; otherwise draft.
-    const complete = config.slots.every((slot) => photos[slot.key] || savedUsable(slot.key))
+    // Every slot has a file: the last page may send the data for review (Kirim Data).
+    const complete = slots.every((slot) => photos[slot.key] || savedUsable(slot.key))
 
     /**
-     * Header + materials first (create or update), then each new photo: for review when complete,
-     * else draft. New data: without a connection the rest goes to the offline queue and is sent
-     * later in the same order; photos of a record made offline wait for its id there.
-     * Editing (`id`) is never queued: it must act on the server's current data.
+     * Nothing is saved here: the picked files travel to the last page (the BA step), where Simpan Draft
+     * saves everything; Kirim Data follows once every BA is signed. Back from there keeps these files.
      */
-    async function finish() {
-        const input = INPUT_MODULES[moduleKey as InputModule]
-        const {token, user} = useAuth.getState()
-        if (!input || !token || !user) return
-        const module = moduleKey as InputModule
-        const label = `${input.title.replace('Tambah ', '')} ${reff}`
-
-        // Every value as text: '' reaches Laravel as null (ConvertEmptyStringsToNull).
-        const fields: ModuleFields = {
-            reff_id_pelanggan: reff,
-            [input.dateField]: params.tanggal ?? '',
-            notes: params.notes ?? '',
-        }
-        for (const field of input.extraFields as ExtraField[]) {
-            fields[field.key] = params[field.key] ?? ''
-        }
-        const materials: Record<string, string> = params.materials ? JSON.parse(params.materials) : {}
-        Object.assign(fields, materials)
-
-        // Online only for an edit; a new record may be queued.
-        const send = async <T, >(request: NewQueueItem) => id
-            ? {queued: false as const, data: await sendOnline<T>(token, user.id, request)}
-            : sendOrQueue<T>(token, user.id, request)
-
-        setSending(true)
-        try {
-            const group = newGroupId(`${module}-${reff}`)
-            let recordId: string | number | undefined = id ?? createdId ?? undefined
-            let offline = false
-
-            const saved = await send<{ data: { id: number } }>(moduleSaveRequest(module, label, fields, recordId, group))
-            if (saved.queued) {
-                offline = true
-            } else if (recordId === undefined) {
-                recordId = saved.data.data.id
-                setCreatedId(recordId)
-            }
-
-            for (const slot of config.slots) {
-                const file = photos[slot.key]
-                if (!file || sentSlots.current.has(slot.key)) continue
-                const ext = file.pdfName ? 'pdf' : (file.uri.split('.').pop() ?? 'jpg').toLowerCase()
-                const request = modulePhotoRequest(module, recordId ?? RECORD_PLACEHOLDER, slot, {
-                    uri: file.uri,
-                    name: file.pdfName ?? `${reff}_${slot.key}.${ext}`,
-                    type: file.pdfName ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`,
-                }, !complete, label, group)
-
-                if (offline) {
-                    await offlineQueue.enqueue(user.id, request)
-                } else if ((await send(request)).queued) {
-                    // Connection lost halfway: this photo and the rest wait in the queue.
-                    offline = true
-                }
-                sentSlots.current.add(slot.key)
-            }
-
-            // Edit that completes the record: photos saved earlier as drafts go for review too.
-            if (id && complete && !offline) {
-                await submitModuleDrafts(module, id)
-            }
-
-            if (offline) {
-                await notify('Tersimpan di HP', 'Tidak ada sinyal. Data disimpan di HP dan dikirim otomatis saat online.')
-            } else {
-                await Promise.all([
-                    queryClient.invalidateQueries({queryKey: ['modules']}),
-                    queryClient.invalidateQueries({queryKey: customerKeys.all}),
-                ])
-                await notify('Berhasil', complete ? 'Data terkirim.' : 'Data tersimpan sebagai draft.')
-            }
-            router.dismissAll()
-        } catch (e) {
-            // Validation answers carry only `errors` (no message): show the first field's message.
-            const fieldMessage = e instanceof ApiError ? Object.values(e.errors)[0]?.[0] : undefined
-            await notify('Gagal', fieldMessage ?? (e instanceof Error ? e.message : 'Terjadi kesalahan.'))
-        } finally {
-            setSending(false)
-        }
+    function next() {
+        const files: Record<string, PickedFile> = {}
+        for (const [key, file] of Object.entries(photos)) files[key] = {uri: file.uri, pdfName: file.pdfName}
+        router.push({
+            pathname: '/ba-step/[module]',
+            params: {...params, module: moduleKey, files: JSON.stringify(files), complete: complete ? '1' : '0'},
+        })
     }
 
     return (
-        <ScrollView contentContainerStyle={{padding: 16}}>
+        <ScrollView contentContainerStyle={screenPadding}>
             <Stack.Screen options={{title: config.title}}/>
             <VStack space="md">
                 <CustomerNameCard name={name} reff={reff}/>
+                {params.isometric_source === 'aplikasi' && (
+                    <Card className="border border-amber-200 bg-amber-50 p-4">
+                        <Text className="text-sm text-amber-800">{ISOMETRIC_WEB_MESSAGE}</Text>
+                    </Card>
+                )}
                 {
-                    config.slots.map((slot) => (
+                    slots.map((slot) => (
                         <Card key={slot.key} className="p-4">
                             <VStack space="sm">
                                 <Text className="font-semibold text-slate-800">{slot.label}</Text>
@@ -242,9 +175,11 @@ export default function PhotosScreen() {
                                                 </HStack>
                                             ) :
                                             photos[slot.key] ? (
+                                                    // contain: "cover" cut a portrait photo's top and bottom,
+                                                    // where the stamp and the logo are.
                                                     <Image source={{uri: photos[slot.key].uri}}
-                                                           contentFit="cover"
-                                                           style={{width: "100%", aspectRatio: 4 / 3, borderRadius: 8}}
+                                                           contentFit="contain"
+                                                           style={{width: "100%", aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: "#f1f5f9"}}
                                                     />
                                                 ) :
                                                 saved?.photos[slot.key] ? (
@@ -254,22 +189,28 @@ export default function PhotosScreen() {
                                                 <Text className="text-sm text-slate-400">Belum ada Foto</Text>
                                 }
                                 <HStack space="sm">
-                                    <Button size="sm"
-                                            className={styles.half}
-                                            onPress={() => setCameraSlot(slot)}
-                                    >
-                                        <FontAwesome6 name="camera" size={14} color="white"/>
-                                        <ButtonText>Kamera</ButtonText>
-                                    </Button>
-                                    <Button size="sm"
-                                            variant="outline"
-                                            className={styles.half}
-                                            onPress={() => upload(slot)}
-                                    >
-                                        <FontAwesome6 name="upload" size={14} color="#334155"/>
-                                        <ButtonText>Upload</ButtonText>
-                                    </Button>
-                                    {(!!photos[slot.key] || !!saved?.photos[slot.key]) && (
+                                    {/* Camera: documentation photos, and the "gambar" isometric (no stamp). */}
+                                    {(slot.key !== ISOMETRIC_SLOT || !slot.pdf) && (
+                                        <Button size="sm"
+                                                className={styles.half}
+                                                onPress={() => setCameraSlot(slot)}
+                                        >
+                                            <FontAwesome6 name="camera" size={14} color="white"/>
+                                            <ButtonText>Kamera</ButtonText>
+                                        </Button>
+                                    )}
+                                    {/* File: the isometric only, a PDF scan or a gallery image. */}
+                                    {slot.key === ISOMETRIC_SLOT && (
+                                        <Button size="sm"
+                                                variant="outline"
+                                                className={styles.half}
+                                                onPress={() => upload(slot)}
+                                        >
+                                            <FontAwesome6 name={slot.pdf ? "file-pdf" : "image"} size={14} color="#334155"/>
+                                            <ButtonText>{slot.pdf ? 'Upload PDF' : 'Galeri'}</ButtonText>
+                                        </Button>
+                                    )}
+                                    {canRemove && (!!photos[slot.key] || !!saved?.photos[slot.key]) && (
                                         <Button size="sm"
                                                 variant="outline"
                                                 className="border-red-300"
@@ -286,12 +227,9 @@ export default function PhotosScreen() {
                         </Card>
                     ))
                 }
-                <Button className={complete ? 'mt-2 h-11 bg-green-600' : 'mt-2 h-11 bg-slate-500'}
-                        isDisabled={sending} onPress={() => finish()}>
-                    <FontAwesome6 name={complete ? 'paper-plane' : 'floppy-disk'} size={14} color="white"/>
-                    <ButtonText>
-                        {sending ? 'Mengirim...' : complete ? (id ? 'Simpan Perubahan' : 'Kirim Data') : 'Simpan sebagai Draft'}
-                    </ButtonText>
+                <Button className="mt-2 h-11 bg-green-600" onPress={next}>
+                    <ButtonText>Lanjut ke Tanda Tangan BA</ButtonText>
+                    <FontAwesome6 name="arrow-right" size={14} color="white"/>
                 </Button>
             </VStack>
             <Modal visible={cameraSlot !== null}
@@ -306,7 +244,7 @@ export default function PhotosScreen() {
                     customerName={name}
                     reff={reff}
                     onConfirm={(uri) => {
-                        savePhoto(cameraSlot.key, {uri})
+                        void savePhoto(cameraSlot.key, {uri})
                         setCameraSlot(null)
                     }}
                 />}

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { loadBaTemplateStatus, syncBaTemplates } from '@/domains/ba-templates/storage';
 import { notify } from '@/lib/dialog';
 import { useAuth } from '@/stores/auth';
 import { offlineQueue, type QueueItem } from '@/lib/offline-queue';
@@ -29,6 +30,15 @@ const OfflineSyncContext = createContext<OfflineSyncState | null>(null);
 function isReachable(s: Network.NetworkState): boolean {
   // isInternetReachable is null while Android is still checking: treat as online.
   return !!s.isConnected && s.isInternetReachable !== false;
+}
+
+/**
+ * Connection state for pages of the root stack, which sit outside <OfflineSyncProvider>.
+ * null until the first check.
+ */
+export function useIsOnline(): boolean | null {
+  const state = Network.useNetworkState();
+  return state.isConnected === undefined ? null : isReachable(state);
 }
 
 /**
@@ -86,6 +96,13 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isOnline && pendingCount > 0) syncNow();
   }, [isOnline, pendingCount, syncNow]);
+
+  // BA templates for the offline preview: what is on the phone, then the server's latest when online.
+  useEffect(() => {
+    if (userId === null) return;
+    loadBaTemplateStatus(userId).catch(() => {});
+    if (isOnline && token) syncBaTemplates(token, userId).catch(() => {});
+  }, [isOnline, token, userId]);
 
   // Network events can be missed (server down but Wi-Fi up): retry on a timer and on foreground.
   useEffect(() => {
