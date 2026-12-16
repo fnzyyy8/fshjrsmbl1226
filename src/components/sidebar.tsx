@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Brand } from '@/constants/brand';
 import { API_BASE_URL } from '@/services/api';
 import { useAuth } from '@/stores/auth';
+import { useTasks } from '@/domains/tasks/queries';
 import { useOfflineSync } from '@/lib/offline-sync';
 import { buildSidebar, roleLabel, sidebarFooter, type SidebarItem } from '@/lib/sidebar';
 
@@ -29,6 +30,9 @@ export function Sidebar(props: DrawerContentComponentProps) {
   const pathname = usePathname();
   const params = useGlobalSearchParams<{ key?: string }>();
   const insets = useSafeAreaInsets();
+  // Red dot on "Tugas Anda" while documents wait for the user's signature (as on the web).
+  const { data: tasks } = useTasks();
+  const pendingTasks = tasks?.pending_count ?? 0;
 
   if (!user) return null;
 
@@ -138,6 +142,7 @@ export function Sidebar(props: DrawerContentComponentProps) {
           <NavItem
             key={item.key}
             item={item}
+            alert={item.key === 'tasks' && pendingTasks > 0}
             active={itemPath(item.href) === currentPath}
             onPress={() => open(item)}
           />
@@ -160,7 +165,7 @@ export function Sidebar(props: DrawerContentComponentProps) {
   );
 }
 
-function NavItem({ item, active, onPress }: { item: SidebarItem; active: boolean; onPress: () => void }) {
+function NavItem({ item, active, alert, onPress }: { item: SidebarItem; active: boolean; alert?: boolean; onPress: () => void }) {
   const webOnly = !item.href && !!item.webPath;
 
   return (
@@ -180,6 +185,7 @@ function NavItem({ item, active, onPress }: { item: SidebarItem; active: boolean
               <Text style={[styles.itemLabel, active && styles.itemLabelActive]} numberOfLines={1}>
                 {item.label}
               </Text>
+              {alert && <View style={styles.alertDot} accessibilityLabel="Ada dokumen yang belum ditandatangani" />}
               {active && <View style={styles.activeDot} />}
               {webOnly && <FontAwesome6 name="arrow-up-right-from-square" size={11} color={Brand.slate400} />}
             </View>
@@ -260,6 +266,7 @@ const styles = StyleSheet.create({
   itemLabel: { flex: 1, fontSize: 14, fontWeight: '500', color: Brand.slate600 },
   itemLabelActive: { color: Brand.green },
   activeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Brand.green },
+  alertDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Brand.danger, marginRight: 6 },
 
   footer: {
     paddingHorizontal: 12,

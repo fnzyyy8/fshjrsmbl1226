@@ -12,9 +12,11 @@ import {MaterialField} from "@/domains/material/components/material-field";
 import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
 import type {InputModule} from "@/domains/modules/config";
 import {useModuleDetail} from "@/domains/modules/queries";
+import {useScreenPadding} from "@/lib/use-screen-padding";
 
 
 export default function MaterialScreen() {
+    const screenPadding = useScreenPadding();
     // Everything the first step sent (reff, name, tanggal, notes, module extras such as no_seri_mgrt).
     // id: editing a saved record (from /edit/[module]/[id]); its material values fill the form.
     const params = useLocalSearchParams<{ module: string, reff: string, name: string, id?: string }>()
@@ -51,7 +53,7 @@ export default function MaterialScreen() {
     }))
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <Stack.Screen options={{title: id ? config.title.replace('Material', 'Edit Material') : config.title}}/>
             <VStack space="lg">
                 <CustomerNameCard name={name} reff={reff}/>

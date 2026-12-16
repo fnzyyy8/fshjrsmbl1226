@@ -11,8 +11,14 @@ import {API_BASE_URL} from "@/services/api";
 
 type SavedPhoto = { url: string | null, status: string | null, rejection_reason: string | null }
 
-/** The server sends a full URL or a path under /storage. */
+/**
+ * The server sends a full URL or a path under /storage. A local server (development) builds its
+ * URLs from APP_URL=http://localhost:8000, which on the phone is the phone itself: such a URL is
+ * pointed at the server the app talks to (API_BASE_URL, the laptop's IP).
+ */
 function absoluteUrl(url: string): string {
+    const local = url.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/.*)?$/i)
+    if (local) return `${API_BASE_URL}${local[1] ?? ''}`
     return /^https?:\/\//i.test(url) ? url : `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`
 }
 
@@ -49,8 +55,9 @@ export function SavedPhotoPreview({photo}: { photo: SavedPhoto }) {
     return (
         <VStack space="xs">
             {url && !isPdf && (
+                // contain: "cover" cut a portrait photo's top and bottom, where the stamp and the logo are.
                 <Image source={{uri: url}}
-                       contentFit="cover"
+                       contentFit="contain"
                        style={{width: "100%", aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: "#f1f5f9"}}
                 />
             )}

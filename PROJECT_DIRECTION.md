@@ -734,7 +734,7 @@ untuk kompilasi C++ React Native. Langkahnya:
 5. Build dengan JDK Android Studio:
    ```bash
    cd /c/jb/android
-   export JAVA_HOME="C:/Program Files/Android/Android Studio1/jbr" EXPO_PUBLIC_API_URL="https://aer.jargas-pgas.my.id" NODE_ENV=production
+   export JAVA_HOME="C:/Program Files/Android/Android Studio1/jbr" EXPO_PUBLIC_API_URL="https://jars.jargas-pgas.my.id" NODE_ENV=production
    ./gradlew assembleRelease
    ```
 6. Hasil: `C:\jb\android\app\build\outputs\apk\release\app-release.apk` → salin ke `dist/JarsByJargas-<versi>.apk`
@@ -750,6 +750,65 @@ instalasi lama. Untuk Play Store buat keystore rilis sendiri atau pakai EAS.
 2. `npx tsc --noEmit` · `npx expo lint`.
 3. Build, uji di HP Android lama (7–9) dan baru (13+): login, izin, foto, GPS, offline → online.
 4. Commit dengan pesan `release: v1.0.1`.
+
+### 12.6 Dua aplikasi di satu HP: live dan development
+
+Langkah lengkap build dan update: [`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+`app.config.ts` membaca `APP_VARIANT`. Tanpa variabel itu config = `app.json` (aplikasi live). Dengan
+`APP_VARIANT=development` (profil `development` di `eas.json`) jadi aplikasi terpisah:
+
+| | Live | Development |
+|---|---|---|
+| Nama di HP | JarsByJargas | JARS Dev |
+| Paket | `com.jargas.jarsbyjargas` | `com.jargas.jarsbyjargas.dev` |
+| Scheme | `jarsmobile` | `jarsmobile-dev` |
+| Server | `EXPO_PUBLIC_API_URL` (HTTPS produksi) | Laravel di laptop (IP laptop, port 8000) |
+| Kode JS | dibakar di APK / update OTA | diambil dari Metro di laptop |
+| Push | aktif (`google-services.json`) | aktif (`google-services.dev.json`, client `.dev` terdaftar di Firebase) |
+
+Paket berbeda = dua aplikasi terpisah: data, antrean offline, dan login tidak bercampur. Keystore, nomor
+versi (`appVersionSource: remote`), dan channel update EAS juga terpisah per paket/profil.
+
+**Development build: kapan dibuat ulang**
+
+Hanya bila ada perubahan native: paket native baru (`npx expo install` yang punya kode native), plugin atau
+izin baru di `app.json`, atau naik versi SDK Expo. Perubahan kode di `src/` cukup Metro.
+
+```powershell
+npx eas-cli@latest env:list --environment development   # EXPO_PUBLIC_API_URL harus TIDAK ada
+npx eas-cli@latest build --profile development --platform android
+```
+
+**Development: kerja sehari-hari**
+
+1. Nyalakan aergas di laptop (`jars-app`, port 8000). HP dan laptop di Wi-Fi yang sama.
+2. `$env:APP_VARIANT='development'; npx expo start` (tanpa `APP_VARIANT`, link Metro memakai scheme
+   live dan tidak membuka JARS Dev).
+3. Buka JARS Dev, pilih server Metro (atau scan QR). Login dengan akun di database lokal.
+
+**Live: update dan build (otomatis di GitHub Actions)**
+
+Aplikasi live = profil `preview`, channel `preview`. Jangan build/update live dari laptop; semuanya lewat
+workflow di `.github/workflows/`:
+
+| Workflow | Kapan jalan | Yang dilakukan |
+|---|---|---|
+| `ci.yml` | setiap PR | `tsc` + lint |
+| `eas-update.yml` (EAS Update) | otomatis setiap merge ke `master` | OTA ke channel `preview`, hanya bila sudah ada APK dengan *native fingerprint* yang sama; bila belum, dilewati dengan peringatan |
+| `eas-build.yml` (EAS Build (APK)) | manual: Actions → EAS Build (APK) → Run workflow | `eas build --local` di runner GitHub (tanpa kuota EAS), APK dilampirkan ke GitHub Release `apk-preview-N`, lalu OTA |
+
+Alurnya:
+
+1. Hanya kode JS/aset berubah: merge PR ke `master` → EAS Update mengirim OTA. HP live menerimanya saat
+   aplikasi dibuka ulang (hanya build dengan `version` sama, `runtimeVersion.policy: appVersion`).
+2. Ada perubahan native (paket native baru, plugin/izin di `app.json`, naik SDK): EAS Update melewati OTA.
+   Naikkan `version` di `app.json` (12.5; `check-version-bump.sh` menolak build bila versi tidak naik), merge,
+   lalu jalankan workflow EAS Build (APK). Bagikan APK dari halaman GitHub Releases.
+3. `app.config.ts` tidak mengubah fingerprint live: yang di-hash adalah config hasil akhir, sama dengan
+   `app.json` selama `APP_VARIANT` tidak diset.
+
+- Jangan pernah set `APP_VARIANT` saat build/update live.
 
 ---
 

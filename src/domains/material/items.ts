@@ -58,7 +58,7 @@ export const MATERIAL_MODULES = {
         ],
     },
     // Required counts of SrData::getMaterialValidationRules(). The text fields
-    // (jenis_tapping, no_seri_mgrt, merk_brand_mgrt) are on the create page (INPUT_MODULES.sr).
+    // (jenis_tapping, no_seri_mgrt, merk_brand_mgrt, nama_operator) are on the create page (INPUT_MODULES.sr).
     sr: {
         title: 'Material SR',
         groups: [

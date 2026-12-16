@@ -1,4 +1,5 @@
-import Constants from 'expo-constants';
+import {isRunningInExpoGo} from 'expo';
+import Constants, {ExecutionEnvironment} from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import {AndroidImportance} from 'expo-notifications';
@@ -39,9 +40,16 @@ export function isBroadcastNotification(notification: Notifications.Notification
     return (notification.request.content.data as PushData | undefined)?.type === 'broadcast';
 }
 
-/** Push works only on a real phone with an installed build (not on web or in Expo Go on Android). */
-function pushSupported(): boolean {
-    return Platform.OS !== 'web' && Device.isDevice;
+/**
+ * Push works only on a real phone with an installed build: not on web, not on an emulator, and not
+ * in Expo Go (SDK 53+ removed remote push there; on Android the push-token APIs even throw).
+ */
+export function pushSupported(): boolean {
+    // Both checks: executionEnvironment alone did not catch every Expo Go build.
+    return Platform.OS !== 'web'
+        && Device.isDevice
+        && !isRunningInExpoGo()
+        && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 }
 
 /**

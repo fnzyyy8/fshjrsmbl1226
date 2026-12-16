@@ -11,9 +11,10 @@ import {Text} from "@/components/ui/text";
 import {VStack} from "@/components/ui/vstack";
 import {MaterialField} from "@/domains/material/components/material-field";
 import {MATERIAL_MODULES, type MaterialModule} from "@/domains/material/items";
-import {type ExtraField, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
+import {type ExtraField, extraFieldRules, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
 import {useFieldOptions} from "@/domains/modules/options";
 import type {QueueItem} from "@/lib/offline-queue";
+import {useScreenPadding} from "@/lib/use-screen-padding";
 
 type Props = {
     module: InputModule;
@@ -28,6 +29,7 @@ type Props = {
  * The customer cannot change here; a wrong customer is deleted and made again.
  */
 export function ModuleFixForm({module, item, onSave}: Props) {
+    const screenPadding = useScreenPadding();
     const input = INPUT_MODULES[module];
     const material = MATERIAL_MODULES[module as MaterialModule];
     const fieldOptions = useFieldOptions(module);
@@ -50,7 +52,7 @@ export function ModuleFixForm({module, item, onSave}: Props) {
     const save = form.handleSubmit((values) => onSave({...item.fields, ...values}));
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <VStack space="xl">
                 <VStack space="xs" className="rounded-xl border border-slate-200 bg-white p-4">
                     <Text size="sm" className="text-slate-500">Reff ID Pelanggan</Text>
@@ -63,7 +65,8 @@ export function ModuleFixForm({module, item, onSave}: Props) {
                 {(input.extraFields as ExtraField[]).map((field) => {
                     if (!field.picker) {
                         return <FormTextField key={field.key} control={form.control} name={field.key}
-                                              label={field.label} placeholder={field.placeholder} maxLength={50}/>
+                                              label={field.required ? `${field.label} *` : field.label} placeholder={field.placeholder}
+                                              maxLength={field.maxLength ?? 50} rules={extraFieldRules(field)}/>
                     }
                     const choices = fieldOptions.options[field.key] ?? []
                     return (

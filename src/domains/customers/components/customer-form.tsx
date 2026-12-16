@@ -19,6 +19,7 @@ import {notify} from '@/lib/dialog';
 import {applyApiErrors} from '@/lib/form';
 import {sendOnline, sendOrQueue, type NewQueueItem} from '@/lib/offline-queue';
 import {useAuth} from '@/stores/auth';
+import {useScreenPadding} from '@/lib/use-screen-padding';
 
 export const emptyCustomerForm: CustomerFormValues = {
     project_id: '',
@@ -78,6 +79,7 @@ type Props = {
  * Saves through the offline queue: without signal it is kept on the phone and sent later.
  */
 export function CustomerForm({defaultValues, toRequest, successMessage, lockReffId = false, onSave, serverErrors}: Props) {
+    const screenPadding = useScreenPadding();
     const {token, user} = useAuth();
     const queryClient = useQueryClient();
     const form = useForm<CustomerFormValues>({defaultValues});
@@ -178,7 +180,7 @@ export function CustomerForm({defaultValues, toRequest, successMessage, lockReff
         );
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <VStack space="lg">
                 <FormSelectField control={form.control} name="project_id" label="Proyek *"
                                  placeholder="Pilih proyek"

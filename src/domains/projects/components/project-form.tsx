@@ -19,6 +19,7 @@ import {notify} from '@/lib/dialog';
 import {applyApiErrors} from '@/lib/form';
 import {sendOrQueue, type NewQueueItem} from '@/lib/offline-queue';
 import {useAuth} from '@/stores/auth';
+import {useScreenPadding} from '@/lib/use-screen-padding';
 
 export const emptyRegion: ProjectRegion = {provinsi: '', kota_kabupaten: '', kecamatan: '', kelurahan: '', padukuhan: ''};
 
@@ -52,6 +53,7 @@ type Props = {
  * Saves through the offline queue: without signal it is kept on the phone and sent automatically later.
  */
 export function ProjectForm({defaultValues, toRequest, successMessage, showPadukuhan = false}: Props) {
+    const screenPadding = useScreenPadding();
     const {token, user} = useAuth();
     const queryClient = useQueryClient();
     const form = useForm<ProjectFormValues>({defaultValues});
@@ -95,7 +97,7 @@ export function ProjectForm({defaultValues, toRequest, successMessage, showPaduk
     const regionsError = form.formState.errors.regions;
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <VStack space="lg">
                 {!canSave && (
                     <Text className="rounded-lg bg-amber-100 p-3 text-amber-900">

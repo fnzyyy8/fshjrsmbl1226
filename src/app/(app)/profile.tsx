@@ -1,8 +1,10 @@
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import {LinearGradient} from 'expo-linear-gradient';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {router} from 'expo-router';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {Brand} from '@/constants/brand';
+import {useProfileSignature} from '@/domains/profile-signature/queries';
 import {useAuth} from '@/stores/auth';
 import {roleLabel} from '@/lib/sidebar';
 
@@ -10,6 +12,7 @@ type IconName = keyof typeof FontAwesome6.glyphMap;
 
 export default function ProfileScreen() {
     const {user} = useAuth();
+    const {data: signature} = useProfileSignature();
     if (!user) return null;
 
     const lastLogin = user.last_login
@@ -45,7 +48,24 @@ export default function ProfileScreen() {
                 />
             </View>
 
-            <Text style={styles.note}>Ubah profil, password, dan tanda tangan melalui JARS versi web.</Text>
+            {/* The account's signature: signs the Tugas Anda documents. */}
+            <Pressable style={({pressed}) => [styles.card, pressed && styles.pressed]}
+                       onPress={() => router.push('/profile-signature')} accessibilityRole="button">
+                <View style={styles.signatureRow}>
+                    <FontAwesome6 name="signature" size={15} color={Brand.navy} style={styles.rowIcon}/>
+                    <View style={styles.rowText}>
+                        <Text style={styles.rowLabel}>Tanda tangan saya</Text>
+                        <Text style={styles.rowValue}>
+                            {!signature ? '-' : signature.has_signature
+                                ? `Tersimpan${signature.updated_at ? ` · ${signature.updated_at}` : ''}`
+                                : 'Belum ada, ketuk untuk mendaftarkan'}
+                        </Text>
+                    </View>
+                    <FontAwesome6 name="chevron-right" size={12} color={Brand.slate500}/>
+                </View>
+            </Pressable>
+
+            <Text style={styles.note}>Ubah profil dan password melalui JARS versi web.</Text>
         </ScrollView>
     );
 }
@@ -95,6 +115,8 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     row: {flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 12},
+    signatureRow: {flexDirection: 'row', alignItems: 'center'},
+    pressed: {opacity: 0.7},
     rowBorder: {borderBottomWidth: 1, borderBottomColor: Brand.slate100},
     rowIcon: {width: 22, marginTop: 2, marginRight: 12, textAlign: 'center'},
     rowText: {flex: 1},

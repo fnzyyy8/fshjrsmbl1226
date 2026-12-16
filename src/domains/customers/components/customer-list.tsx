@@ -2,7 +2,7 @@ import {FlashList} from "@shopify/flash-list";
 import {useQueryClient} from "@tanstack/react-query";
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 import {router} from "expo-router";
-import {useEffect, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {ActivityIndicator, Pressable, StyleSheet, View} from "react-native";
 
 import {ActionSheet, type SheetAction} from "@/components/action-sheet";
@@ -10,14 +10,20 @@ import {ListToolbar} from "@/components/list-toolbar";
 import {Text} from "@/components/ui/text";
 import {Brand} from "@/constants/brand";
 
+import {prepareBaOffline} from "@/domains/ba-signatures/queries";
 import {deleteCustomer, lookupCustomer} from "@/domains/customers/api";
 import {CustomerCard} from "@/domains/customers/components/customer-card";
 import {customerKeys, useCustomers} from "@/domains/customers/queries";
-import type {CustomerListItem} from "@/domains/customers/types";
+import type {CustomerListItem, CustomerLookup} from "@/domains/customers/types";
 import {inputModuleOf} from "@/domains/modules/config";
-import {listOfflineCustomers, OFFLINE_LIMIT_PER_ACCOUNT, saveOfflineCustomer} from "@/domains/offline-customers/storage";
+import {
+    listOfflineCustomers,
+    OFFLINE_LIMIT_PER_ACCOUNT,
+    type OfflineCustomer,
+    saveOfflineCustomer,
+} from "@/domains/offline-customers/storage";
 import {confirmDialog, notify} from "@/lib/dialog";
-import {ensureOnline} from "@/lib/offline-sync";
+import {ensureOnline, useIsOnline} from "@/lib/offline-sync";
 import {can} from "@/lib/roles";
 import {useRealtimeRefresh} from "@/lib/use-realtime-refresh";
 import {useAuth} from "@/stores/auth";
@@ -38,15 +44,58 @@ const FILTERS = [
     {value: 'batal', label: 'Batal'},
 ];
 
+/**
+ * A customer saved on the phone (Data Offline) as a list item. The saved data has only the
+ * module statuses, not their IDs: id 0 means "exists", and editing it waits for the online list.
+ */
+function offlineListItem(c: CustomerLookup): CustomerListItem {
+    const record = (status: string | null | undefined) => (status ? {id: 0, module_status: status} : undefined);
+    return {
+        reff_id_pelanggan: c.reff_id_pelanggan,
+        nama_pelanggan: c.nama_pelanggan ?? '',
+        alamat: c.alamat,
+        padukuhan: c.padukuhan,
+        kelurahan: c.kelurahan,
+        status: c.status ?? '',
+        progress_status: c.progress_status,
+        sk_data: record(c.modules?.sk),
+        sr_data: record(c.modules?.sr),
+        gas_in_data: record(c.modules?.gas_in),
+    };
+}
+
+/** Offline search: Reff ID, name or address contains the text; status as the filter chip. */
+function matches(c: CustomerListItem, search: string, status: string): boolean {
+    const text = search.trim().toLowerCase();
+    const found = !text || [c.reff_id_pelanggan, c.nama_pelanggan, c.alamat ?? ''].some((v) => v.toLowerCase().includes(text));
+    return found && (!status || c.status === status);
+}
+
+/**
+ * Customer list with its actions (detail, edit, Buat / Edit SK SR Gas In, simpan offline).
+ * Without a connection it lists the customers this account saved on the phone (Data Offline).
+ */
 export function CustomerList() {
     const queryClient = useQueryClient();
-    const user = useAuth((s) => s.user);
+    const {user, token} = useAuth();
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('');
     // Card tapped: its actions show in a bottom sheet.
     const [selected, setSelected] = useState<CustomerListItem | null>(null);
     const {data, error, isPending, isRefetching, refetch, fetchNextPage, hasNextPage, isFetchingNextPage} =
         useCustomers(search, status);
+    const offline = useIsOnline() === false;
+
+    // Customers saved on the phone: the list while offline (reloaded when the connection drops).
+    const [saved, setSaved] = useState<OfflineCustomer[]>([]);
+    useEffect(() => {
+        if (!offline || !user) return;
+        listOfflineCustomers(user).then(setSaved).catch(() => setSaved([]));
+    }, [offline, user]);
+    const offlineItems = useMemo(
+        () => saved.map((s) => offlineListItem(s.customer)).filter((c) => matches(c, search, status)),
+        [saved, search, status],
+    );
 
     // Another user changed a customer: reload the list.
     useRealtimeRefresh('customers', 'customers.changed', () =>
@@ -86,6 +135,8 @@ export function CustomerList() {
         try {
             const customer = await lookupCustomer(reff);
             await saveOfflineCustomer(user, customer);
+            // BA documents and statuses too, so the customer can sign without signal.
+            if (token) await prepareBaOffline(reff, token).catch(() => undefined);
             await notify('Berhasil', 'Tersimpan di HP selama 3 hari.');
         } catch (e) {
             await notify('Gagal', e instanceof Error ? e.message : 'Terjadi kesalahan.');
@@ -97,7 +148,9 @@ export function CustomerList() {
         const reff = selected.reff_id_pelanggan;
         actions.push({
             label: 'Detail Pelanggan', tone: 'green',
-            onPress: () => router.push({pathname: '/customers/[reff]', params: {reff}}),
+            onPress: async () => {
+                if (await ensureOnline('Detail pelanggan')) router.push({pathname: '/customers/[reff]', params: {reff}});
+            },
         });
         if (can.manageCustomer(user)) {
             actions.push({
@@ -119,9 +172,13 @@ export function CustomerList() {
                 actions.push({
                     label: `Edit ${m.label}`, tone: 'amber',
                     onPress: async () => {
-                        if (await ensureOnline(`Edit ${m.label}`)) {
-                            router.push({pathname: '/edit/[module]/[id]', params: {module: slug, id: String(record.id)}});
+                        if (!(await ensureOnline(`Edit ${m.label}`))) return;
+                        // Picked from the offline list: the record ID comes with the online list.
+                        if (!record.id) {
+                            await notify('Muat ulang daftar', `Buka lagi daftar pelanggan saat online untuk edit ${m.label}.`);
+                            return;
                         }
+                        router.push({pathname: '/edit/[module]/[id]', params: {module: slug, id: String(record.id)}});
                     },
                 });
             } else {
@@ -144,15 +201,27 @@ export function CustomerList() {
         });
     }
 
-    const items = data?.pages.flatMap((page) => page.data) ?? [];
-    const total = data?.pages[0]?.total;
+    const items = offline ? offlineItems : data?.pages.flatMap((page) => page.data) ?? [];
+    const total = offline ? offlineItems.length : data?.pages[0]?.total;
+    const loading = !offline && isPending && !error;
+    const emptyText = offline
+        ? (saved.length ? 'Tidak ada data yang cocok.' : 'Belum ada pelanggan yang disimpan offline.')
+        : error?.message ?? (search || status ? 'Tidak ada data yang cocok.' : 'Belum ada data pelanggan.');
 
     return (
         <View className="flex-1">
             <ListToolbar placeholder="Cari Reff ID, nama, atau alamat" onSearch={setSearch}
                          filters={FILTERS} status={status} onStatus={setStatus} total={total}/>
 
-            {isPending && !error ? (
+            {offline && (
+                <View className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <Text className="text-sm text-amber-800">
+                        Tidak ada jaringan: menampilkan pelanggan yang disimpan offline di HP ini.
+                    </Text>
+                </View>
+            )}
+
+            {loading ? (
                 <View className="flex-1 items-center justify-center">
                     <ActivityIndicator/>
                 </View>
@@ -164,17 +233,15 @@ export function CustomerList() {
                    )}
                    contentContainerStyle={{padding: 16, paddingBottom: 96}}
                    keyboardShouldPersistTaps="handled"
-                   refreshing={isRefetching && !isFetchingNextPage}
-                   onRefresh={refetch}
+                   refreshing={!offline && isRefetching && !isFetchingNextPage}
+                   onRefresh={offline ? undefined : refetch}
                    onEndReached={() => {
-                       if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+                       if (!offline && hasNextPage && !isFetchingNextPage) fetchNextPage();
                    }}
                    onEndReachedThreshold={0.5}
                    ListFooterComponent={isFetchingNextPage ? <ActivityIndicator className="my-4"/> : null}
                    ListEmptyComponent={
-                       <Text className="mt-10 text-center text-slate-500">
-                           {error?.message ?? (search || status ? 'Tidak ada data yang cocok.' : 'Belum ada data pelanggan.')}
-                       </Text>
+                       <Text className="mt-10 text-center text-slate-500">{emptyText}</Text>
                    }
         />
             )}

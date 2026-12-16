@@ -14,8 +14,13 @@ export const can = {
     manageCustomer: (user?: User | null) => hasAnyRole(user, ['admin', 'tracer', 'super_admin']),
     /** Also deletes the customer's SK/SR/Gas In data. */
     deleteCustomer: (user?: User | null) => hasAnyRole(user, ['admin', 'super_admin']),
-    /** SK / SR / Gas In with its photos (DELETE /{sk|sr|gas-in}/{id}). */
-    deleteModule: (user?: User | null) => hasAnyRole(user, ['admin', 'super_admin']),
+    /**
+     * SK / SR / Gas In (DELETE /{sk|sr|gas-in}/{id}): super admin, once the documentation is
+     * cancelled on the web (the server answers 422 with the reason otherwise).
+     */
+    deleteModule: (user?: User | null) => hasAnyRole(user, ['super_admin']),
+    /** Remove a documentation photo, picked or saved (DELETE /{sk|sr|gas-in}/{id}/photos/{slot}). */
+    removePhoto: (user?: User | null) => hasAnyRole(user, ['super_admin']),
     manageProject: (user?: User | null) => hasAnyRole(user, ['super_admin']),
     /**
      * Edit an SK / SR / Gas In record: an account with the module, while the record's

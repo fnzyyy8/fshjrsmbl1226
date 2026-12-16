@@ -11,10 +11,13 @@ import {FormTextField} from "@/components/form-text-field";
 import {Button, ButtonText} from "@/components/ui/button";
 import {Text} from "@/components/ui/text";
 import {VStack} from "@/components/ui/vstack";
+import {CustomerLocationCard} from "@/domains/customers/components/customer-location-card";
 import {CustomerNameCard} from "@/domains/customers/components/customer-name-card";
-import {type ExtraField, INPUT_MODULES, type InputModule, type ModuleFormValues} from "@/domains/modules/config";
+import {type ExtraField, extraFieldKeyboard, extraFieldRules, extraFromApi, INPUT_MODULES, type InputModule, type ModuleFormValues} from "@/domains/modules/config";
 import {useFieldOptions} from "@/domains/modules/options";
 import {useModuleDetail} from "@/domains/modules/queries";
+import {IsometricSourceField} from "@/domains/modules/components/isometric-source-field";
+import {useScreenPadding} from "@/lib/use-screen-padding";
 
 /**
  * Edit, step 1 of SK / SR / Gas In: the same fields as the create page, filled from the server.
@@ -22,6 +25,7 @@ import {useModuleDetail} from "@/domains/modules/queries";
  * so they load the saved values too.
  */
 export default function EditModuleScreen() {
+    const screenPadding = useScreenPadding();
     const {module: moduleKey, id} = useLocalSearchParams<{ module: string, id: string }>()
     const config = INPUT_MODULES[moduleKey as InputModule]
     const module = config ? moduleKey as InputModule : undefined
@@ -35,10 +39,12 @@ export default function EditModuleScreen() {
         if (!data || !config) return
         const extra: Record<string, string> = {}
         for (const field of config.extraFields as ExtraField[]) {
-            const value = data.materials[field.key]
-            extra[field.key] = value === null || value === undefined ? '' : String(value)
+            extra[field.key] = extraFromApi(field, data.materials[field.key])
         }
-        form.reset({reff_id_pelanggan: data.reff_id_pelanggan, tanggal: data.tanggal ?? '', notes: data.notes ?? '', extra})
+        form.reset({
+            reff_id_pelanggan: data.reff_id_pelanggan, tanggal: data.tanggal ?? '', notes: data.notes ?? '', extra,
+            isometric_source: data.isometric_source ?? '',
+        })
     }, [data, config, form])
 
     if (!config) return <Text className="m-6 text-center text-slate-600">Modul tidak dikenali: {moduleKey}</Text>
@@ -59,17 +65,29 @@ export default function EditModuleScreen() {
             name: data.nama_pelanggan ?? '',
             tanggal: values.tanggal ?? '',
             notes: values.notes ?? '',
+            isometric_source: values.isometric_source ?? '',
+            // A signed BA locks the header and materials: the last page sends only the photos.
+            data_locked: data.data_lock ? '1' : '',
             ...values.extra,
         }
+        // Material (SK, SR), then Dokumentasi, then the BA step (can be skipped).
         if (config.hasMaterial) router.push({pathname: '/material/[module]', params})
         else router.push({pathname: '/photos/[module]', params})
     })
 
     return (
-        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{padding: 16}}>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={screenPadding}>
             <Stack.Screen options={{title: config.title.replace('Tambah', 'Edit')}}/>
             <VStack space="xl">
                 <CustomerNameCard name={data.nama_pelanggan ?? ''} reff={data.reff_id_pelanggan}/>
+                <CustomerLocationCard reff={data.reff_id_pelanggan}/>
+                {!!data.data_lock && (
+                    <View className="rounded-xl border border-amber-300 bg-amber-50 p-3">
+                        <Text className="text-sm text-amber-900">
+                            {data.data_lock} Perubahan data dan material tidak disimpan; foto masih bisa diganti.
+                        </Text>
+                    </View>
+                )}
                 <FormDateField
                     control={form.control}
                     name="tanggal"
@@ -78,11 +96,14 @@ export default function EditModuleScreen() {
                     maximumDate={new Date()}
                     rules={{required: `${config.dateLabel} wajib diisi`}}
                 />
+                {config.isometric && <IsometricSourceField control={form.control}/>}
                 {(config.extraFields as ExtraField[]).map((field) => {
                     if (!field.picker) {
                         return (
                             <FormTextField key={field.key} control={form.control} name={`extra.${field.key}`}
-                                           label={field.label} placeholder={field.placeholder} maxLength={50}/>
+                                           label={field.required ? `${field.label} *` : field.label} placeholder={field.placeholder}
+                                           maxLength={field.maxLength ?? 50} keyboardType={extraFieldKeyboard(field)}
+                                           rules={extraFieldRules(field)}/>
                         )
                     }
                     const choices = fieldOptions.options[field.key] ?? []

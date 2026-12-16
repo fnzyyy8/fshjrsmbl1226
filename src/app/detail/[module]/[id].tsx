@@ -16,6 +16,8 @@ import {PHOTO_MODULES, type PhotoModule} from "@/domains/photos/slots";
 import {ensureOnline} from "@/lib/offline-sync";
 import {can} from "@/lib/roles";
 import {useAuth} from "@/stores/auth";
+import {useScreenPadding} from "@/lib/use-screen-padding";
+import {isometricSourceLabel, photoSlotsFor} from "@/domains/modules/isometric";
 
 /** photo_approvals.photo_status → text and colour. */
 const PHOTO_STATUS: Record<string, { label: string, className: string }> = {
@@ -48,6 +50,7 @@ function Row({label, value}: { label: string, value?: string | number | null }) 
 
 /** Route: /detail/sk/12. One SK / SR / Gas In: header, materials and photo review status. */
 export default function ModuleDetailScreen() {
+    const screenPadding = useScreenPadding();
     const {module: moduleKey, id} = useLocalSearchParams<{ module: string, id: string }>();
     const input = INPUT_MODULES[moduleKey as InputModule];
     const module = input ? moduleKey as InputModule : undefined;
@@ -67,12 +70,12 @@ export default function ModuleDetailScreen() {
     const name = input.title.replace('Tambah ', '');
     const status = MODULE_STATUS[data.module_status ?? ''] ?? {label: data.module_status ?? '-', className: 'bg-gray-100 text-gray-800'};
     const material = MATERIAL_MODULES[module as MaterialModule];
-    const slots = PHOTO_MODULES[module as PhotoModule]?.slots ?? [];
+    const slots = PHOTO_MODULES[module as PhotoModule] ? photoSlotsFor(module as PhotoModule, data.isometric_source) : [];
     // Edit: accounts with this module (gas_in for "gas-in") while the status still allows it.
     const canEdit = can.editModule(user, module.replace('-', '_'), data.module_status);
 
     return (
-        <ScrollView contentContainerStyle={{padding: 16}}>
+        <ScrollView contentContainerStyle={screenPadding}>
             <Stack.Screen options={{title: `Detail ${name}`}}/>
             <VStack space="lg">
                 <CustomerNameCard name={data.nama_pelanggan ?? ''} reff={data.reff_id_pelanggan}/>
@@ -88,6 +91,7 @@ export default function ModuleDetailScreen() {
                     {(input.extraFields as ExtraField[]).map((f) => (
                         <Row key={f.key} label={f.label} value={data.materials[f.key]}/>
                     ))}
+                    {input.isometric && <Row label="Sumber Isometrik" value={isometricSourceLabel(data.isometric_source)}/>}
                     <Row label="Keterangan" value={data.notes}/>
                 </View>
 

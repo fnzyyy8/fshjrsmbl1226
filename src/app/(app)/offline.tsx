@@ -1,5 +1,5 @@
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
-import {useFocusEffect} from 'expo-router';
+import {router, useFocusEffect} from 'expo-router';
 import {useCallback, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {Alert, Pressable, ScrollView} from 'react-native';
@@ -11,6 +11,8 @@ import {HStack} from '@/components/ui/hstack';
 import {Text} from '@/components/ui/text';
 import {VStack} from '@/components/ui/vstack';
 import {Brand} from '@/constants/brand';
+import {deleteCachedBaPdfs} from '@/domains/ba-signatures/api';
+import {prepareBaOffline} from '@/domains/ba-signatures/queries';
 import {CustomerLookupCard} from '@/domains/customers/components/customer-lookup-card';
 import type {CustomerLookup} from '@/domains/customers/types';
 import {
@@ -22,6 +24,7 @@ import {
     saveOfflineCustomer,
     timeLeft,
 } from '@/domains/offline-customers/storage';
+import {useBaTemplateStatus} from '@/domains/ba-templates/storage';
 import {useAuth} from '@/stores/auth';
 
 type SearchForm = { reff_id_pelanggan: string };
@@ -32,7 +35,8 @@ type SearchForm = { reff_id_pelanggan: string };
  * Rules (3 days, 5 per account, own data only) live in domains/offline-customers/storage.ts.
  */
 export default function OfflineDataScreen() {
-    const user = useAuth((s) => s.user);
+    const {user, token} = useAuth();
+    const templates = useBaTemplateStatus();
     const {control, reset} = useForm<SearchForm>({defaultValues: {reff_id_pelanggan: ''}});
     const [customer, setCustomer] = useState<CustomerLookup | null>(null);
     const [items, setItems] = useState<OfflineCustomer[]>([]);
@@ -60,6 +64,8 @@ export default function OfflineDataScreen() {
         setMessage(null);
         try {
             await saveOfflineCustomer(user, customer);
+            // BA documents and statuses too, so the customer can sign without signal.
+            if (token) await prepareBaOffline(customer.reff_id_pelanggan, token).catch(() => undefined);
             setMessage({
                 text: alreadySaved ? 'Data diperbarui, berlaku 3 hari lagi.' : 'Tersimpan di HP selama 3 hari.',
                 error: false,
@@ -87,6 +93,7 @@ export default function OfflineDataScreen() {
                     onPress: async () => {
                         if (!user) return;
                         await removeOfflineCustomer(user, item.customer.reff_id_pelanggan);
+                        deleteCachedBaPdfs(item.customer.reff_id_pelanggan);
                         load();
                     },
                 },
@@ -128,6 +135,14 @@ export default function OfflineDataScreen() {
                 </Text>
             )}
 
+            <HStack space="sm" className="items-center rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <FontAwesome6 name="file-contract" size={14} color={Brand.navy}/>
+                <Text size="sm" className="flex-1 text-slate-700">
+                    Template BA: {templates.saved}/{templates.total} tersimpan
+                </Text>
+                <Text size="xs" className="text-slate-500">untuk pratinjau offline</Text>
+            </HStack>
+
             <Card className="rounded-xl border border-slate-200 bg-white p-4">
                 <VStack space="sm">
                     <HStack className="items-center justify-between">
@@ -146,9 +161,13 @@ export default function OfflineDataScreen() {
                         <HStack key={item.customer.reff_id_pelanggan}
                                 className="items-center border-t border-slate-100 pt-3" space="md">
                             <VStack className="flex-1" space="xs">
-                                <Text bold size="sm" className="text-slate-900">
-                                    {item.customer.nama_pelanggan || '-'}
-                                </Text>
+                                {/* Opens the detail page (also offline), e.g. to sign a BA */}
+                                <Pressable accessibilityRole="link"
+                                           onPress={() => router.push({pathname: '/customers/[reff]', params: {reff: item.customer.reff_id_pelanggan}})}>
+                                    <Text bold size="sm" className="text-sky-700">
+                                        {item.customer.nama_pelanggan || '-'}
+                                    </Text>
+                                </Pressable>
                                 <CopyButton value={item.customer.reff_id_pelanggan}
                                             label={item.customer.reff_id_pelanggan}/>
                                 <Text size="xs" className="text-slate-500">
