@@ -88,10 +88,17 @@ jobs:
           NOTES: ${{ inputs.notes }}
         run: |
           version=$(node -p "require('./app.json').expo.version")
-          tag="apk-preview-${{ github.run_number }}"
+          # Tag and file carry the app version (apk-preview-1.4.2, jars-preview-1.4.2.apk), so the right
+          # APK is easy to pick. The same version built again (same native code) gets the run number.
+          tag="apk-preview-${version}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            tag="${tag}-${{ github.run_number }}"
+          fi
+          asset="jars-preview-${tag#apk-preview-}.apk"
+          # Keep this title format: check-version-bump.sh and native-fingerprint.sh read it.
           name="JARS preview ${version} #${{ github.run_number }} (native ${{ steps.native.outputs.short }})"
           body="Commit: ${GITHUB_SHA::7}"$'\n'"Native fingerprint: ${{ steps.native.outputs.fingerprint }}"$'\n\n'"${NOTES}"
-          gh release create "$tag" "$RUNNER_TEMP/jars-preview.apk#jars-preview-${version}-${{ github.run_number }}.apk" \
+          gh release create "$tag" "$RUNNER_TEMP/jars-preview.apk#${asset}" \
             --target "$GITHUB_SHA" --title "$name" --notes "$body" --prerelease
           echo "APK release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
 
