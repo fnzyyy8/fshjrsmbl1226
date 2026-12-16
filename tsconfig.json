@@ -18,6 +18,7 @@
     }
   },
   "include": [
+    "app.config.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
     "components/**/*.ts",
@@ -35,6 +36,7 @@
     "ios",
     "babel.config.js",
     "metro.config.js",
-    "jest.config.js"
+    "jest.config.js",
+    "src/**/*.test.ts"
   ]
 }
