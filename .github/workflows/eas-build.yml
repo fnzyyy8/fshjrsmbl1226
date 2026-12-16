@@ -22,6 +22,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Server address baked into the APK and the OTA bundle (src/services/api.ts), from the
+    # EXPO_PUBLIC_API_URL repository variable (Settings > Secrets and variables > Actions > Variables).
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
     steps:
       - name: Check EXPO_TOKEN
         run: |
@@ -31,6 +35,9 @@ jobs:
           fi
 
       - uses: actions/checkout@v5
+
+      - name: Check EXPO_PUBLIC_API_URL
+        run: bash .github/scripts/check-api-url.sh
 
       - uses: actions/setup-java@v4
         with:

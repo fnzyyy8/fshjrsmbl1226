@@ -62,8 +62,12 @@ naik versi SDK Expo.
 ### 1.3 Syarat sekali pasang (sudah ada)
 
 - Secret repo `EXPO_TOKEN` (Settings → Secrets and variables → Actions).
-- Variabel env EAS `preview`: `EXPO_PUBLIC_API_URL` (HTTPS produksi), `SENTRY_AUTH_TOKEN` (sensitif).
-  Cek: `npx eas-cli@latest env:list --environment preview`.
+- Variabel repo `EXPO_PUBLIC_API_URL` (Settings → Secrets and variables → Actions → Variables): alamat
+  server HTTPS, mis. `https://jars.jargas-pgas.my.id`. Kedua workflow (APK dan OTA) memakainya dan berhenti
+  bila kosong atau bukan HTTPS (`.github/scripts/check-api-url.sh`). Ganti server = ubah variabel ini, lalu
+  jalankan **EAS Update** (atau **EAS Build (APK)** bila kode native berubah).
+- Variabel env EAS `preview`: `SENTRY_AUTH_TOKEN` (sensitif). **Jangan** isi `EXPO_PUBLIC_API_URL` di sana,
+  supaya alamat server hanya diatur dari GitHub. Cek: `npx eas-cli@latest env:list --environment preview`.
 
 ---
 
