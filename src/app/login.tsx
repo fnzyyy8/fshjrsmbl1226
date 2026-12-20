@@ -120,14 +120,12 @@ export default function LoginScreen() {
                     showsVerticalScrollIndicator={false}>
                     {/* Brand header (compact while typing so the form stays in view) */}
                     <View style={styles.brand}>
-                        <View style={[styles.logoBadge, keyboardVisible && styles.logoBadgeSmall]}>
-                            <Image
-                                source={require('@/assets/images/jarvis-logo.png')}
-                                style={keyboardVisible ? styles.logoSmall : styles.logo}
-                                contentFit="contain"
-                                accessibilityLabel="Logo JARVIS"
-                            />
-                        </View>
+                        <Image
+                            source={require('@/assets/images/jarvis-logo.png')}
+                            style={keyboardVisible ? styles.logoSmall : styles.logo}
+                            contentFit="contain"
+                            accessibilityLabel="Logo JARVIS"
+                        />
                     </View>
 
                     {/* Form card */}
@@ -246,18 +244,8 @@ const styles = StyleSheet.create({
     blobBottom: {width: 340, height: 340, bottom: -140, left: -150},
 
     brand: {alignItems: 'center', marginBottom: 20},
-    logoBadge: {
-        width: 148,
-        height: 148,
-        borderRadius: 28,
-        backgroundColor: Brand.white,
-        alignItems: 'center',
-        justifyContent: 'center',
-        boxShadow: '0 12px 30px rgba(3, 129, 179, 0.35)',
-    },
-    logoBadgeSmall: {width: 64, height: 64, borderRadius: 18},
-    logo: {width: 120, height: 120},
-    logoSmall: {width: 50, height: 50},
+    logo: {width: 120, height: 180},
+    logoSmall: {width: 48, height: 72},
 
     card: {
         width: '100%',
