@@ -76,10 +76,10 @@ export function Sidebar(props: DrawerContentComponentProps) {
       {/* Logo */}
       <View style={[styles.logoBar, { paddingTop: insets.top }]}>
         <Image
-          source={require('@/assets/images/jars-sidebar.png')}
+          source={require('@/assets/images/jarvis-sidebar.png')}
           style={styles.logo}
           contentFit="contain"
-          accessibilityLabel="Logo JARS"
+          accessibilityLabel="Logo JARVIS"
         />
         <Pressable
           onPress={() => props.navigation.closeDrawer()}
