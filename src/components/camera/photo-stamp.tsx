@@ -20,10 +20,10 @@ export function PhotoStamp({label, officer, customerName, reff, time}: Props) {
     return (
         <>
             <View className="absolute top-2 right-2 h-12 w-12 items-center justify-center">
-                <Image source={require('@/assets/images/jars-logo.png')}
+                <Image source={require('@/assets/images/jarvis-mark.png')}
                        style={{width: 40, height: 40}}
                        contentFit="contain"
-                       accessibilityLabel="Jars Icon"
+                       accessibilityLabel="Logo JARVIS"
                 />
             </View>
             <VStack className="absolute bottom-2 left-2 rounded-md px-3 py-2"

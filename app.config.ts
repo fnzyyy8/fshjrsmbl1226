@@ -23,7 +23,7 @@ export default ({config}: ConfigContext): ExpoConfig => {
         adaptiveIcon: {
             ...config.android?.adaptiveIcon,
             foregroundImage: './assets/images/android-icon-foreground-dev.png',
-            backgroundColor: '#9E9E9E',
+            backgroundColor: '#0F172A',
             backgroundImage: undefined,
         },
     };

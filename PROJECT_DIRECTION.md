@@ -184,14 +184,15 @@ jars-mobile/
 ├── .env.example              # contoh konfigurasi API → salin ke .env.local (tidak di-commit)
 ├── PROJECT_DIRECTION.md      # dokumen ini
 ├── assets/images/
-│   ├── icon.png                       # ikon app (1024, latar putih)
+│   ├── icon.png                       # ikon app (1024, latar abu-abu)
 │   ├── android-icon-foreground.png    # ikon adaptif Android (logo di area aman 66%)
-│   ├── android-icon-background.png    # latar ikon adaptif (putih)
+│   ├── android-icon-background.png    # latar ikon adaptif (abu-abu #B3B3B3)
 │   ├── android-icon-monochrome.png    # ikon tema Android 13+
-│   ├── splash-icon.png                # splash: logo dalam lingkaran putih (latar #072A40 di app.json)
+│   ├── splash-icon.png                # splash: logo J (latar #072A40 di app.json)
 │   ├── favicon.png                    # web
-│   ├── jars-logo.png                  # = aergas/public/assets/JARS_ICON_LOGIN_FORM.png
-│   └── jars-sidebar.png               # = aergas/public/assets/JARS_ICON_SIDEBAR.png
+│   ├── jarvis-logo.png                # login: logo bertulisan JARVIS
+│   ├── jarvis-mark.png                # layar loading dan cap foto: logo J
+│   └── jarvis-sidebar.png             # sidebar: logo panjang
 └── src/
     ├── app/                  # SETIAP FILE = SATU HALAMAN (Expo Router)
     │   ├── _layout.tsx               # Root: cek sesi (useAuth.restore), loading screen, penjaga login
