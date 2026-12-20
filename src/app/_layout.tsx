@@ -11,6 +11,7 @@ import {View} from 'react-native';
 
 import {AppLoading} from '@/components/app-loading';
 import {AppProviders} from '@/components/app-providers';
+import {UpdateDialog} from '@/components/dialog/update-dialog';
 import {Brand} from '@/constants/brand';
 import {useForceUpdate} from '@/lib/use-force-update';
 import {useAuth} from '@/stores/auth';
@@ -55,43 +56,46 @@ function RootNavigator() {
     }
 
     return (
-        <Stack
-            screenOptions={{
-                headerTintColor: Brand.white,
-                headerStyle: {backgroundColor: Brand.navy},
-                headerTitleStyle: {fontWeight: '600'},
-                cardStyle: {backgroundColor: Brand.slate50},
-                headerBackImage: ({tintColor}) => (
-                    <FontAwesome6 name="arrow-left" size={20} color={tintColor}/>
-                ),
-            }}>
-            {/* Signed out: only the login screen exists */}
-            <Stack.Protected guard={!user}>
-                <Stack.Screen name="login" options={{headerShown: false}}/>
-            </Stack.Protected>
+        <>
+            <Stack
+                screenOptions={{
+                    headerTintColor: Brand.white,
+                    headerStyle: {backgroundColor: Brand.navy},
+                    headerTitleStyle: {fontWeight: '600'},
+                    cardStyle: {backgroundColor: Brand.slate50},
+                    headerBackImage: ({tintColor}) => (
+                        <FontAwesome6 name="arrow-left" size={20} color={tintColor}/>
+                    ),
+                }}>
+                {/* Signed out: only the login screen exists */}
+                <Stack.Protected guard={!user}>
+                    <Stack.Screen name="login" options={{headerShown: false}}/>
+                </Stack.Protected>
 
-            {/* Signed in */}
-            <Stack.Protected guard={!!user}>
-                {/* Screens with the sidebar */}
-                <Stack.Screen name="(app)" options={{headerShown: false}}/>
-                <Stack.Screen name="module/[key]" options={{title: 'Modul'}}/>
-                <Stack.Screen name="projects/create" options={{title: 'Tambah Proyek'}}/>
-                <Stack.Screen name="projects/edit/[id]" options={{title: 'Edit Proyek'}}/>
-                <Stack.Screen name="customers/create" options={{title: 'Tambah Calon Pelanggan'}}/>
-                <Stack.Screen name="customers/[reff]" options={{title: 'Detail Pelanggan'}}/>
-                <Stack.Screen name="customers/edit/[reff]" options={{title: 'Edit Pelanggan'}}/>
-                <Stack.Screen name="signatures/[reff]/[baType]" options={{title: 'Tanda Tangan BA'}}/>
-                <Stack.Screen name="profile-signature" options={{title: 'Tanda Tangan Saya'}}/>
-                <Stack.Screen name="create/[module]" options={{title: 'Tambah Data'}}/>
-                <Stack.Screen name="edit/[module]/[id]" options={{title: 'Edit Data'}}/>
-                <Stack.Screen name="detail/[module]/[id]" options={{title: 'Detail'}}/>
-                <Stack.Screen name="sync-failed" options={{title: 'Gagal Kirim'}}/>
-                <Stack.Screen name="sync-failed/[id]" options={{title: 'Perbaiki Data'}}/>
-                <Stack.Screen name="photos/[module]" options={{title: 'Dokumentasi'}}/>
-                <Stack.Screen name="material/[module]" options={{title: 'Material'}}/>
-                <Stack.Screen name="ba-step/[module]" options={{title: 'Tanda Tangan BA'}}/>
-            </Stack.Protected>
-        </Stack>
+                {/* Signed in */}
+                <Stack.Protected guard={!!user}>
+                    {/* Screens with the sidebar */}
+                    <Stack.Screen name="(app)" options={{headerShown: false}}/>
+                    <Stack.Screen name="module/[key]" options={{title: 'Modul'}}/>
+                    <Stack.Screen name="projects/create" options={{title: 'Tambah Proyek'}}/>
+                    <Stack.Screen name="projects/edit/[id]" options={{title: 'Edit Proyek'}}/>
+                    <Stack.Screen name="customers/create" options={{title: 'Tambah Calon Pelanggan'}}/>
+                    <Stack.Screen name="customers/[reff]" options={{title: 'Detail Pelanggan'}}/>
+                    <Stack.Screen name="customers/edit/[reff]" options={{title: 'Edit Pelanggan'}}/>
+                    <Stack.Screen name="signatures/[reff]/[baType]" options={{title: 'Tanda Tangan BA'}}/>
+                    <Stack.Screen name="profile-signature" options={{title: 'Tanda Tangan Saya'}}/>
+                    <Stack.Screen name="create/[module]" options={{title: 'Tambah Data'}}/>
+                    <Stack.Screen name="edit/[module]/[id]" options={{title: 'Edit Data'}}/>
+                    <Stack.Screen name="detail/[module]/[id]" options={{title: 'Detail'}}/>
+                    <Stack.Screen name="sync-failed" options={{title: 'Gagal Kirim'}}/>
+                    <Stack.Screen name="sync-failed/[id]" options={{title: 'Perbaiki Data'}}/>
+                    <Stack.Screen name="photos/[module]" options={{title: 'Dokumentasi'}}/>
+                    <Stack.Screen name="material/[module]" options={{title: 'Material'}}/>
+                    <Stack.Screen name="ba-step/[module]" options={{title: 'Tanda Tangan BA'}}/>
+                </Stack.Protected>
+            </Stack>
+            <UpdateDialog/>
+        </>
     );
 }
 
