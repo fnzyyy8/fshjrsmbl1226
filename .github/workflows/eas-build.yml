@@ -10,6 +10,10 @@ on:
         description: What changed (shown on the release)
         required: false
         default: ''
+      min_version:
+        description: Oldest version that still works, e.g. 1.4.2 (empty = update is optional)
+        required: false
+        default: ''
 
 concurrency:
   group: eas-preview
@@ -27,6 +31,15 @@ jobs:
     env:
       EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
     steps:
+      - name: Check min_version
+        env:
+          MIN_VERSION: ${{ inputs.min_version }}
+        run: |
+          if [[ -n "$MIN_VERSION" && ! "$MIN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::min_version must look like 1.4.2 (or stay empty)."
+            exit 1
+          fi
+
       - name: Check EXPO_TOKEN
         run: |
           if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
@@ -93,6 +106,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ inputs.notes }}
+          MIN_VERSION: ${{ inputs.min_version }}
         run: |
           version=$(node -p "require('./app.json').expo.version")
           # Tag and file carry the app version (apk-preview-1.4.2, jars-preview-1.4.2.apk), so the right
@@ -104,7 +118,12 @@ jobs:
           asset="jars-preview-${tag#apk-preview-}.apk"
           # Keep this title format: check-version-bump.sh and native-fingerprint.sh read it.
           name="JARS preview ${version} #${{ github.run_number }} (native ${{ steps.native.outputs.short }})"
-          body="Commit: ${GITHUB_SHA::7}"$'\n'"Native fingerprint: ${{ steps.native.outputs.fingerprint }}"$'\n\n'"${NOTES}"
+          body="Commit: ${GITHUB_SHA::7}"$'\n'"Native fingerprint: ${{ steps.native.outputs.fingerprint }}"
+          # jars-app reads this line (MobileAppVersionService): older apps must update.
+          if [[ -n "$MIN_VERSION" ]]; then
+            body+=$'\n'"Min version: ${MIN_VERSION}"
+          fi
+          body+=$'\n\n'"${NOTES}"
           gh release create "$tag" "$RUNNER_TEMP/jars-preview.apk#${asset}" \
             --target "$GITHUB_SHA" --title "$name" --notes "$body" --prerelease
           echo "APK release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
