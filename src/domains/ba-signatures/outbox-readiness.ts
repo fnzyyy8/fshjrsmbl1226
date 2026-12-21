@@ -15,9 +15,6 @@ const PATHS: Record<string, 'sk' | 'sr' | 'gas-in'> = {sk: 'sk', sr: 'sr', gas_i
 /** Isometric BAs also need the drawing, made on the web: never ready from the outbox. */
 const FROM_OUTBOX = new Set(['ba_sk', 'ba_sr', 'ba_mgrt', 'ba_gas_in']);
 
-/** jumlah_tungku is not a material for the server's readiness check. */
-const NOT_MATERIAL = new Set(['jumlah_tungku']);
-
 export function readyInOutbox(items: QueueItem[], reff: string, baType: string, module: string): boolean {
     const path = PATHS[module];
     if (!path || !FROM_OUTBOX.has(baType)) return false;
@@ -29,8 +26,7 @@ export function readyInOutbox(items: QueueItem[], reff: string, baType: string, 
 
     if (path !== 'gas-in') {
         const materials = MATERIAL_MODULES[path].groups
-            .flatMap((g) => g.items.map((item) => item.key))
-            .filter((key) => !NOT_MATERIAL.has(key));
+            .flatMap((g) => g.items.map((item) => item.key));
         const hasMaterial = saves.some((s) => materials.some((key) => Number(s.fields[key] ?? 0) > 0));
         if (!hasMaterial) return false;
     }

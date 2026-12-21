@@ -19,12 +19,6 @@ export const MATERIAL_MODULES = {
         title: 'Material SK',
         groups: [
             {
-                title: 'Kompor',
-                items: [
-                    {key: 'jumlah_tungku', label: 'Jumlah Tungku', unit: 'pcs', optional: true, min: 1, max: 10},
-                ]
-            },
-            {
                 title: 'Pipa',
                 items: [
                     {key: 'panjang_pipa_gl_medium_m', label: 'Pipa GL medium 1/2"', unit: 'm', max: 1000},
