@@ -1,3 +1,5 @@
+import type {ConversionItem} from "@/domains/material/conversion";
+
 /** SK / SR / Gas In record of a customer in the list (null = not made yet). */
 export type CustomerModuleRecord = { id: number, module_status: string | null } | null;
 
@@ -98,6 +100,8 @@ export type CustomerLookup = {
     project_id: number | null;
     /** Status of the SK / SR / Gas In data already made for this customer; null = none yet. */
     modules?: CustomerModuleStatus;
+    // SK conversion appliances of the customer's project; missing in data saved offline before.
+    conversion_items?: ConversionItem[];
     /** Set only when the answer came from the phone (Data Offline), not from the server. */
     offline_saved_at?: string;
 };
