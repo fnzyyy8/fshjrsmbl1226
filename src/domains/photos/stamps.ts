@@ -12,7 +12,7 @@ export type StampInfo = {
     projectName?: string | null,
     // "Jl. Mawar 1, RT. 01 RW. 02"
     address?: string,
-    // "Panjang Pipa SK" / "Panjang Pipa SR" and its value in metres.
+    // "Pipa SK" / "Pipa SR" and its value in metres.
     pipeLabel?: string,
     pipeLength?: string,
     // Tekanan uji (bar) and holding time (minutes) of the first step.
@@ -22,10 +22,15 @@ export type StampInfo = {
     startAt?: Date | null,
 }
 
-export type StampLine = { label: string, value: string, bold?: boolean, gapBefore?: boolean }
+export type StampRow = { label: string, value: string }
 
-// Lines of the black box, and the line under them (date and/or time).
-export type StampContent = { lines: StampLine[], footer: string }
+// A framed group of rows with a small title (Uji Pneumatic, Waktu); boxes sit side by side.
+export type StampBox = { title: string, rows: StampRow[], accent?: boolean }
+
+// header: Dokumentasi (bold) and Petugas, above a divider; rows: the main details;
+// boxes: framed groups under them; footer: one line at the bottom (date and/or time).
+// Every row prints "label : value" with the colons of a block in one column.
+export type StampContent = { header: StampRow[], rows: StampRow[], boxes?: StampBox[], footer?: string }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -40,31 +45,43 @@ export function stampClock(time: Date): string {
 const text = (value?: string | null) => (value && value.trim() ? value.trim() : '-')
 const withUnit = (value: string | undefined, unit: string) => (value && value.trim() ? `${value.trim()} ${unit}` : '-')
 
-function pneumatic(label: string, info: StampInfo, time: Date, finish: boolean): StampContent {
-    const lines: StampLine[] = [
-        {label: 'Dokumentasi', value: label, bold: true},
-        {label: 'Nama Proyek', value: text(info.projectName)},
-        {label: 'Nama Pelanggan', value: text(info.customerName)},
-        {label: 'ID Reff', value: text(info.reff)},
-        {label: 'Petugas', value: text(info.officer)},
-        {label: 'Alamat', value: text(info.address)},
-        {label: info.pipeLabel ?? 'Panjang Pipa', value: withUnit(info.pipeLength, 'm')},
-        {label: 'Tekanan Uji', value: withUnit(info.pressure, 'bar')},
-        {label: 'Holding Time', value: withUnit(info.holdingTime, 'menit')},
-        // Start photo: the time it is taken. Finish photo: the saved start time, then its own time.
-        {label: 'Start', value: finish ? (info.startAt ? stampClock(info.startAt) : '-') : stampClock(time)},
-    ]
-    if (finish) lines.push({label: 'Finish', value: stampClock(time)})
+function header(label: string, info: StampInfo): StampRow[] {
+    return [{label: 'Dokumentasi', value: label}, {label: 'Petugas', value: text(info.officer)}]
+}
 
-    return {lines, footer: stampDate(time)}
+function pneumatic(label: string, info: StampInfo, time: Date, finish: boolean): StampContent {
+    // Start photo: the time it is taken. Finish photo: the saved start time, then its own time.
+    const times: StampRow[] = [{label: 'Start', value: finish ? (info.startAt ? stampClock(info.startAt) : '-') : stampClock(time)}]
+    if (finish) times.push({label: 'Finish', value: stampClock(time)})
+    times.push({label: 'Tanggal', value: stampDate(time)})
+
+    return {
+        header: header(label, info),
+        rows: [
+            {label: 'Nama Proyek', value: text(info.projectName)},
+            {label: 'Nama Pelanggan', value: text(info.customerName)},
+            {label: 'ID Reff', value: text(info.reff)},
+            {label: 'Alamat', value: text(info.address)},
+        ],
+        boxes: [
+            {
+                title: 'Uji Pneumatic',
+                rows: [
+                    {label: info.pipeLabel ?? 'Pipa', value: withUnit(info.pipeLength, 'm')},
+                    {label: 'Tekanan', value: withUnit(info.pressure, 'bar')},
+                    {label: 'Holding', value: withUnit(info.holdingTime, 'menit')},
+                ],
+            },
+            {title: 'Waktu', rows: times, accent: true},
+        ],
+    }
 }
 
 export const STAMP_TEMPLATES: Record<StampTemplate, (label: string, info: StampInfo, time: Date) => StampContent> = {
     default: (label, info, time) => ({
-        lines: [
-            {label: 'Dokumentasi', value: label, bold: true},
-            {label: 'Petugas', value: info.officer},
-            {label: 'Nama Pelanggan', value: text(info.customerName), gapBefore: true},
+        header: header(label, info),
+        rows: [
+            {label: 'Nama Pelanggan', value: text(info.customerName)},
             {label: 'ID Reff', value: text(info.reff)},
         ],
         footer: `${stampDate(time)} - ${stampClock(time)}`,
