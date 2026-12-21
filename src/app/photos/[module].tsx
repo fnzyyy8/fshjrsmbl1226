@@ -1,5 +1,5 @@
 import {router, Stack, useLocalSearchParams} from "expo-router";
-import {useQueryClient} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {PHOTO_MODULES, PhotoModule, PhotoSlot} from "@/domains/photos/slots";
 import {Text} from "@/components/ui/text";
 import {Modal, ScrollView} from "react-native";
@@ -28,9 +28,17 @@ import {useScreenPadding} from "@/lib/use-screen-padding";
 import {ISOMETRIC_SLOT, ISOMETRIC_WEB_MESSAGE, photoSlotsFor} from "@/domains/modules/isometric";
 import {useAuth} from "@/stores/auth";
 import {can} from "@/lib/roles";
+import {lookupCustomer} from "@/domains/customers/api";
+import {fromServerTime, type StampInfo, toServerTime} from "@/domains/photos/stamps";
 
 
 type SlotFile = { uri: string, pdfName?: string, thumb?: string }
+
+// Pipe length printed on the pneumatic stamps (material step value, metres).
+const PIPE_FIELDS: Record<string, { key: string, label: string }> = {
+    sk: {key: 'panjang_pipa_gl_medium_m', label: 'Panjang Pipa SK'},
+    sr: {key: 'panjang_pipa_pe_20mm_m', label: 'Panjang Pipa SR'},
+}
 
 
 export default function PhotosScreen() {
@@ -40,6 +48,15 @@ export default function PhotosScreen() {
     const params = useLocalSearchParams<Record<string, string | undefined>>()
     const {module: moduleKey = '', reff = '', name = '', id} = params
     const {data: saved} = useModuleDetail(id ? moduleKey as InputModule : undefined, id)
+    // Project, address and RT/RW for the pneumatic stamps (validate-reff, or the data saved offline).
+    const {data: customer} = useQuery({
+        queryKey: ['customers', 'lookup', reff] as const,
+        queryFn: ({signal}) => lookupCustomer(reff, signal),
+        enabled: (moduleKey === 'sk' || moduleKey === 'sr') && !!reff,
+    })
+    // Time of the pneumatic "start" photo: taken now, or saved earlier (the finish stamp prints it).
+    const [startAt, setStartAt] = useState<Date | null>(null)
+    const savedStartAt = fromServerTime(params.pneumatic_start_at ?? saved?.pneumatic_start_at)
 
     const config = PHOTO_MODULES[moduleKey as PhotoModule]
     // The chosen isometric source decides the isometric slot ("aplikasi": none, drawn on the web).
@@ -109,6 +126,26 @@ export default function PhotosScreen() {
         }
     }
 
+    const stampInfo = ((): Omit<StampInfo, 'officer'> => {
+        const materials = params.materials ? JSON.parse(params.materials) as Record<string, string> : {}
+        const pipe = PIPE_FIELDS[moduleKey]
+        const address = [
+            customer?.alamat?.trim(),
+            [customer?.rt && `RT. ${customer.rt}`, customer?.rw && `RW. ${customer.rw}`].filter(Boolean).join(' '),
+        ].filter(Boolean).join(', ')
+        return {
+            customerName: name,
+            reff,
+            projectName: customer?.nama_proyek,
+            address,
+            pipeLabel: pipe?.label,
+            pipeLength: pipe ? String(materials[pipe.key] ?? '').replace(',', '.') : undefined,
+            pressure: params.tekanan_uji,
+            holdingTime: params.holding_time,
+            startAt: startAt ?? savedStartAt,
+        }
+    })()
+
     if (!config) return <Text className={styles.reff}>Module Foto tidak dikenali : {moduleKey}</Text>
 
     // A saved photo the tracer or CGP rejected must be replaced: it does not fill its slot.
@@ -129,7 +166,11 @@ export default function PhotosScreen() {
         for (const [key, file] of Object.entries(photos)) files[key] = {uri: file.uri, pdfName: file.pdfName}
         router.push({
             pathname: '/ba-step/[module]',
-            params: {...params, module: moduleKey, files: JSON.stringify(files), complete: complete ? '1' : '0'},
+            params: {
+                ...params, module: moduleKey, files: JSON.stringify(files), complete: complete ? '1' : '0',
+                // A new start photo: its time is saved with the record (moduleFieldsFromParams).
+                ...(startAt ? {pneumatic_start_at: toServerTime(startAt)} : {}),
+            },
         })
     }
 
@@ -241,9 +282,9 @@ export default function PhotosScreen() {
                 {cameraSlot && <StampCamera
                     label={cameraSlot?.label}
                     stamp={cameraSlot?.stamp}
-                    customerName={name}
-                    reff={reff}
-                    onConfirm={(uri) => {
+                    info={stampInfo}
+                    onConfirm={(uri, takenAt) => {
+                        if (cameraSlot.stamp === 'pneumatic_start') setStartAt(takenAt)
                         void savePhoto(cameraSlot.key, {uri})
                         setCameraSlot(null)
                     }}

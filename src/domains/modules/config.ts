@@ -4,15 +4,16 @@
  * domains/modules/options.ts), so it is never written in the app. Otherwise free text, at most
  * `maxLength` characters (50 by default). `required`: the form cannot go on while it is empty.
  * `kind`: "month" is typed as MM/YYYY and sent as YYYY-MM; "decimal" takes a number (a comma
- * is sent as a dot).
+ * is sent as a dot); "integer" takes a whole number.
  */
 export type ExtraField = {
     key: string, label: string, placeholder?: string, picker?: boolean, required?: boolean, maxLength?: number,
-    kind?: 'month' | 'decimal',
+    kind?: 'month' | 'decimal' | 'integer',
 };
 
 const MONTH_INPUT = /^(0[1-9]|1[0-2])\/(\d{4})$/
 const DECIMAL_INPUT = /^-?\d+([.,]\d+)?$/
+const INTEGER_INPUT = /^\d+$/
 
 /** Rules for a free-text extra field: "<label> wajib diisi" when required, and the format of its kind. */
 export function extraFieldRules(field: ExtraField) {
@@ -23,14 +24,16 @@ export function extraFieldRules(field: ExtraField) {
             if (!text) return true
             if (field.kind === 'month' && !MONTH_INPUT.test(text)) return 'Isi bulan/tahun, mis. 12/2026'
             if (field.kind === 'decimal' && !DECIMAL_INPUT.test(text)) return 'Isi angka, mis. 12,5'
+            if (field.kind === 'integer' && !INTEGER_INPUT.test(text)) return 'Isi angka bulat, mis. 15'
             return true
         },
     }
 }
 
-/** Keyboard of a free-text extra field: numbers for "month" and "decimal". */
-export function extraFieldKeyboard(field: ExtraField): 'default' | 'numbers-and-punctuation' | 'decimal-pad' {
+/** Keyboard of a free-text extra field: numbers for "month", "decimal" and "integer". */
+export function extraFieldKeyboard(field: ExtraField): 'default' | 'numbers-and-punctuation' | 'decimal-pad' | 'number-pad' {
     if (field.kind === 'month') return 'numbers-and-punctuation'
+    if (field.kind === 'integer') return 'number-pad'
     return field.kind === 'decimal' ? 'decimal-pad' : 'default'
 }
 
@@ -50,6 +53,13 @@ export function extraFromApi(field: ExtraField, value: string | number | null | 
     return field.kind === 'month' && month ? `${month[2]}/${month[1]}` : text
 }
 
+// SK / SR pneumatic test, required (HasPneumaticTest::pneumaticRules on the server); printed on the
+// pneumatic photo stamps (domains/photos/stamps.ts).
+const PNEUMATIC_FIELDS: ExtraField[] = [
+    {key: 'tekanan_uji', label: 'Tekanan Uji (bar)', placeholder: 'mis. 2,5', kind: 'decimal', required: true, maxLength: 7},
+    {key: 'holding_time', label: 'Holding Time (menit)', placeholder: 'mis. 15', kind: 'integer', required: true, maxLength: 4},
+]
+
 /**
  * Input modules that have a form in the app. The key is the API slug (POST /sk, /sr, /gas-in),
  * also used in the app routes: /create/sk, /material/sk, /photos/sk.
@@ -63,7 +73,7 @@ export const INPUT_MODULES = {
         hasMaterial: true,
         // Isometric source picker on the first step (domains/modules/isometric.ts).
         isometric: true,
-        extraFields: [],
+        extraFields: PNEUMATIC_FIELDS,
     },
     sr: {
         title: 'Tambah SR',
@@ -78,6 +88,7 @@ export const INPUT_MODULES = {
             {key: 'merk_brand_mgrt', label: 'Merk MGRT', placeholder: '(Opsional)'},
             {key: 'no_seri_mgrt', label: 'Nomor Seri MGRT', placeholder: '(Opsional)'},
             {key: 'nama_operator', label: 'Nama Operator', placeholder: 'Nama operator yang memasang SR', required: true, maxLength: 100},
+            ...PNEUMATIC_FIELDS,
         ],
     },
     'gas-in': {

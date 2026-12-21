@@ -92,6 +92,10 @@ export type CustomerLookup = {
     status: string | null;
     no_telepon: string | null;
     alamat: string | null;
+    rt?: string | null;
+    rw?: string | null;
+    // Project name, printed on the photo stamps; missing in data saved offline before.
+    nama_proyek?: string | null;
     provinsi: string | null;
     kelurahan: string | null;
     kecamatan: string | null;
