@@ -36,7 +36,9 @@ export default function MaterialScreen() {
         queryFn: ({signal}) => lookupCustomer(reff, signal),
         enabled: moduleKey === 'sk' && !id && !!reff,
     })
-    const conversionItems = id ? saved?.conversion_items : customer?.conversion_items
+    // SK only: the lookup cache is shared with other screens (the photos step of an SR reads it too).
+    const isSk = moduleKey === 'sk'
+    const conversionItems = !isSk ? undefined : id ? saved?.conversion_items : customer?.conversion_items
     const conversionRows = useMemo(() => conversionMaterialItems(conversionItems ?? []), [conversionItems])
 
     useEffect(() => {
