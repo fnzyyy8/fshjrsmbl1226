@@ -1,3 +1,5 @@
+import type {ConversionItem} from "@/domains/material/conversion";
+
 /** Module key of the sidebar route (/page/sk, /page/sr, /page/gas_in). */
 export type ModuleListKey = 'sk' | 'sr' | 'gas_in';
 
@@ -46,6 +48,8 @@ export type ModuleDetail = {
     data_lock?: string | null;
     // SK / SR: when the pneumatic "start" photo was taken ("Y-m-d H:i:s"), null when unknown.
     pneumatic_start_at?: string | null;
+    // SK only: conversion appliances of the customer's project with the saved counts.
+    conversion_items?: ConversionItem[];
     /** Uploaded photos by slot key. */
     photos: Record<string, { url: string | null, status: string | null, rejection_reason: string | null }>;
 };

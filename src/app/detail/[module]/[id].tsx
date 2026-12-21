@@ -106,6 +106,16 @@ export default function ModuleDetailScreen() {
                     </View>
                 )}
 
+                {!!data.conversion_items?.length && (
+                    <View className="rounded-xl border border-slate-200 bg-white p-4">
+                        <Text bold className="mb-2 text-slate-900">Alat Konversi</Text>
+                        {data.conversion_items.map((item) => (
+                            <Row key={item.kode} label={item.nama}
+                                 value={item.jumlah === null ? null : `${item.jumlah} ${item.satuan}`}/>
+                        ))}
+                    </View>
+                )}
+
                 <View className="rounded-xl border border-slate-200 bg-white p-4">
                     <Text bold className="mb-2 text-slate-900">Dokumentasi</Text>
                     {slots.map((slot) => {
