@@ -16,20 +16,22 @@ import {GestureDetector, GestureHandlerRootView, usePinchGesture} from "react-na
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {captureRef} from "react-native-view-shot";
 import {notify} from "@/lib/dialog";
+import type {StampInfo, StampTemplate} from "@/domains/photos/stamps";
 
 
 type Props = {
     label: string,
-    stamp?: boolean,
-    /** Customer shown on the stamp. */
-    customerName?: string,
-    reff?: string,
-    onConfirm: (uri: string) => void,
+    // Template of the stamp (domains/photos/stamps.ts); false = a plain photo.
+    stamp?: false | StampTemplate,
+    // What the stamp prints besides the officer (the signed-in account).
+    info: Omit<StampInfo, 'officer'>,
+    // takenAt: when the shutter was pressed (the time on the stamp).
+    onConfirm: (uri: string, takenAt: Date) => void,
 }
 
 type Photo = { uri: string; takenAt: Date, width: number, height: number }
 
-export function StampCamera({label, stamp = true, customerName, reff, onConfirm}: Props) {
+export function StampCamera({label, stamp = 'default', info, onConfirm}: Props) {
     const [permission, requestPermission] = useCameraPermissions();
     const camera = useRef<CameraView>(null)
     const now = useLiveClock()
@@ -92,14 +94,14 @@ export function StampCamera({label, stamp = true, customerName, reff, onConfirm}
     async function confirm() {
         if (!photo) return
         if (!stamp) {
-            onConfirm(photo.uri)
+            onConfirm(photo.uri, photo.takenAt)
             return
         }
 
         setSaving(true)
         try {
             const uri = await captureRef(frame, {format: 'jpg', quality: 0.8})
-            onConfirm(uri)
+            onConfirm(uri, photo.takenAt)
         } catch {
             void notify('Gagal Menyimpan foto', 'Coba tekan lanjutkan lagi')
         } finally {
@@ -137,7 +139,7 @@ export function StampCamera({label, stamp = true, customerName, reff, onConfirm}
                                             facing="back"
                                             ratio="4:3"
                                             onCameraReady={() => setReady(true)} zoom={zoom}/>}
-                            {stamp && <PhotoStamp label={label} officer={officer} customerName={customerName} reff={reff}
+                            {stamp && <PhotoStamp label={label} template={stamp} info={{...info, officer}}
                                                   time={photo?.takenAt ?? now}/>}
                         </View>
                     </View>

@@ -44,6 +44,8 @@ export type ModuleDetail = {
     isometric_source?: string | null;
     /** A signed BA locks the header and materials (the server refuses the update); the message, else null. */
     data_lock?: string | null;
+    // SK / SR: when the pneumatic "start" photo was taken ("Y-m-d H:i:s"), null when unknown.
+    pneumatic_start_at?: string | null;
     /** Uploaded photos by slot key. */
     photos: Record<string, { url: string | null, status: string | null, rejection_reason: string | null }>;
 };

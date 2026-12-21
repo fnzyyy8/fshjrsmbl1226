@@ -66,6 +66,8 @@ export function moduleFieldsFromParams(
     }
     // SK / SR: sent only when picked, so an empty value never clears the saved source.
     if (input.isometric && text('isometric_source')) fields.isometric_source = text('isometric_source');
+    // SK / SR: time of the pneumatic "start" photo, sent only when one was taken (never cleared).
+    if (input.isometric && text('pneumatic_start_at')) fields.pneumatic_start_at = text('pneumatic_start_at');
     const materials = text('materials');
     Object.assign(fields, materials ? JSON.parse(materials) as ModuleFields : {});
 
