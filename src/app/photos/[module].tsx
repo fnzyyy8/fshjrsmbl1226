@@ -36,8 +36,8 @@ type SlotFile = { uri: string, pdfName?: string, thumb?: string }
 
 // Pipe length printed on the pneumatic stamps (material step value, metres).
 const PIPE_FIELDS: Record<string, { key: string, label: string }> = {
-    sk: {key: 'panjang_pipa_gl_medium_m', label: 'Panjang Pipa SK'},
-    sr: {key: 'panjang_pipa_pe_20mm_m', label: 'Panjang Pipa SR'},
+    sk: {key: 'panjang_pipa_gl_medium_m', label: 'Pipa SK'},
+    sr: {key: 'panjang_pipa_pe_20mm_m', label: 'Pipa SR'},
 }
 
 

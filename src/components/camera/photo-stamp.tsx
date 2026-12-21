@@ -1,8 +1,7 @@
-import {VStack} from "@/components/ui/vstack";
 import {Text} from "@/components/ui/text";
 import {View} from "react-native";
 import {Image} from "expo-image";
-import {STAMP_TEMPLATES, type StampInfo, type StampTemplate} from "@/domains/photos/stamps";
+import {STAMP_TEMPLATES, type StampInfo, type StampRow, type StampTemplate} from "@/domains/photos/stamps";
 
 type Props = {
     label: string;
@@ -13,11 +12,26 @@ type Props = {
 
 // Logos height on the photo; widths follow the images (PGN 1280x374, PGAS 1280x253).
 const LOGO_HEIGHT = 28
+const ACCENT = '#fac775'
+const LINE = 'rgba(255,255,255,0.35)'
+
+// "label : value" rows; the label column has a fixed width so the colons of a block line up.
+function Rows({rows, labelWidth, boldFirst}: { rows: StampRow[], labelWidth: number, boldFirst?: boolean }) {
+    return rows.map((row, i) => {
+        const bold = boldFirst && i === 0 ? 'font-bold' : ''
+        return (
+            <View key={row.label} className="flex-row">
+                <Text className={`${styles.text} ${bold} ${i === 0 && boldFirst ? 'text-white' : 'text-slate-200'}`}
+                      style={{width: labelWidth}}>{row.label}</Text>
+                <Text className={`${styles.text} ${bold} text-white`}> : </Text>
+                <Text className={`${styles.text} ${bold} shrink text-white`}>{row.value}</Text>
+            </View>
+        )
+    })
+}
 
 export function PhotoStamp({label, template, info, time}: Props) {
-    const {lines, footer} = STAMP_TEMPLATES[template](label, info, time);
-    // Long stamps (pneumatic) use smaller text, so they cover less of the photo.
-    const size = lines.length > 6 ? 'text-xs' : 'text-sm';
+    const {header, rows, boxes, footer} = STAMP_TEMPLATES[template](label, info, time);
 
     return (
         <>
@@ -35,19 +49,28 @@ export function PhotoStamp({label, template, info, time}: Props) {
                        accessibilityLabel="Logo PGAS"
                 />
             </View>
-            <VStack className="absolute bottom-2 left-2 rounded-md px-3 py-2"
-                    style={{backgroundColor: 'rgba(0,0,0,0.4)'}}>
-                {lines.map((line) => (
-                    <View key={line.label}>
-                        {line.gapBefore && <View className="h-2"/>}
-                        <Text className={`${size} ${styles.label} ${line.bold ? 'font-bold' : ''}`}>{line.label} : {line.value}</Text>
+            <View className="absolute bottom-2 left-2 rounded-md px-3 py-2"
+                  style={{backgroundColor: 'rgba(0,0,0,0.55)', maxWidth: '96%'}}>
+                <View className="mb-1 pb-1" style={{borderBottomWidth: 0.5, borderBottomColor: LINE}}>
+                    <Rows rows={header} labelWidth={96} boldFirst/>
+                </View>
+                <Rows rows={rows} labelWidth={96}/>
+                {!!boxes?.length && (
+                    <View className="mt-1.5 flex-row gap-2">
+                        {boxes.map((box) => (
+                            <View key={box.title} className="rounded px-1.5 py-1"
+                                  style={{borderWidth: 0.5, borderColor: box.accent ? ACCENT : LINE}}>
+                                <Text className={`${styles.text} font-bold`} style={{color: ACCENT}}>{box.title}</Text>
+                                <Rows rows={box.rows} labelWidth={50}/>
+                            </View>
+                        ))}
                     </View>
-                ))}
-                <Text className={`${size} ${styles.label}`}>{footer}</Text>
-            </VStack>
+                )}
+                {!!footer && <Text className={`${styles.text} mt-0.5 text-white`}>{footer}</Text>}
+            </View>
         </>)
 }
 
 const styles = {
-    label: 'text-white',
+    text: 'text-xs',
 }
