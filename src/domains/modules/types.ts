@@ -1,3 +1,5 @@
+import type {ConversionItem} from "@/domains/material/conversion";
+
 /** Module key of the sidebar route (/page/sk, /page/sr, /page/gas_in). */
 export type ModuleListKey = 'sk' | 'sr' | 'gas_in';
 
@@ -44,6 +46,8 @@ export type ModuleDetail = {
     isometric_source?: string | null;
     /** A signed BA locks the header and materials (the server refuses the update); the message, else null. */
     data_lock?: string | null;
+    // SK only: conversion appliances of the customer's project with the saved counts.
+    conversion_items?: ConversionItem[];
     /** Uploaded photos by slot key. */
     photos: Record<string, { url: string | null, status: string | null, rejection_reason: string | null }>;
 };
