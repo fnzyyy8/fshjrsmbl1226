@@ -49,24 +49,26 @@ export function PhotoStamp({label, template, info, time}: Props) {
                        accessibilityLabel="Logo PGAS"
                 />
             </View>
-            <View className="absolute bottom-2 left-2 rounded-md px-3 py-2"
-                  style={{backgroundColor: 'rgba(0,0,0,0.55)', maxWidth: '96%'}}>
-                <View className="mb-1 pb-1" style={{borderBottomWidth: 0.5, borderBottomColor: LINE}}>
-                    <Rows rows={header} labelWidth={96} boldFirst/>
-                </View>
-                <Rows rows={rows} labelWidth={96}/>
-                {!!boxes?.length && (
-                    <View className="mt-1.5 flex-row gap-2">
-                        {boxes.map((box) => (
-                            <View key={box.title} className="rounded px-1.5 py-1"
-                                  style={{borderWidth: 0.5, borderColor: box.accent ? ACCENT : LINE}}>
-                                <Text className={`${styles.text} font-bold`} style={{color: ACCENT}}>{box.title}</Text>
-                                <Rows rows={box.rows} labelWidth={50}/>
-                            </View>
-                        ))}
+            <View className="absolute bottom-2 left-0 right-0 items-center">
+                <View className="rounded-md px-3 py-2"
+                      style={{backgroundColor: 'rgba(0,0,0,0.55)', maxWidth: '96%'}}>
+                    <View className="mb-1 pb-1" style={{borderBottomWidth: 0.5, borderBottomColor: LINE}}>
+                        <Rows rows={header} labelWidth={96} boldFirst/>
                     </View>
-                )}
-                {!!footer && <Text className={`${styles.text} mt-0.5 text-white`}>{footer}</Text>}
+                    <Rows rows={rows} labelWidth={96}/>
+                    {!!boxes?.length && (
+                        <View className="mt-1.5 flex-row gap-2">
+                            {boxes.map((box) => (
+                                <View key={box.title} className="flex-1 rounded px-1.5 py-1"
+                                      style={{borderWidth: 0.5, borderColor: box.accent ? ACCENT : LINE}}>
+                                    <Text className={`${styles.text} font-bold`} style={{color: ACCENT}}>{box.title}</Text>
+                                    <Rows rows={box.rows} labelWidth={50}/>
+                                </View>
+                            ))}
+                        </View>
+                    )}
+                    {!!footer && <Text className={`${styles.text} mt-0.5 text-white`}>{footer}</Text>}
+                </View>
             </View>
         </>)
 }
