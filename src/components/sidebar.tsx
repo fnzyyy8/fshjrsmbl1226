@@ -55,10 +55,10 @@ export function Sidebar(props: DrawerContentComponentProps) {
 
   function confirmSignOut() {
     // Unsent offline data belongs to this account and is only sent while it is signed in.
-    const unsent = offline.items.length;
+    const unsent = offline.items.length + offline.unsentDrafts;
     const message =
       unsent > 0
-        ? `Masih ada ${unsent} data offline yang belum terkirim. Data itu baru dikirim setelah Anda login lagi dengan akun ini.\n\nTetap keluar?`
+        ? `Masih ada ${unsent} draft atau data offline yang belum terkirim. Semuanya tetap di HP ini dan baru bisa dikirim setelah Anda login lagi dengan akun ini.\n\nTetap keluar?`
         : 'Keluar dari akun ini?';
 
     if (Platform.OS === 'web') {

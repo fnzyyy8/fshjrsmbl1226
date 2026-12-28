@@ -18,6 +18,8 @@ import { ApiError, apiRequest } from '@/services/api';
  * - Chained items: a record made offline (e.g. a new SK) and its photos share a `group`.
  *   The photos' path holds RECORD_PLACEHOLDER until the record's item is sent; its answer's
  *   `data.id` then fills it in. Until then they wait, and deleting the record's item deletes them.
+ * - A BA signature may depend on a form draft (`dependsOn`, domains/drafts): it is skipped until that
+ *   draft is sent; the rest of the queue goes on.
  */
 
 /** Stands for the id of the group's record in a chained item's path, e.g. "/sk/{record}/photos". */
@@ -51,9 +53,11 @@ export type QueueItem = {
   providesRecord?: boolean;
   /** Server's validation messages by field (422) when it failed: shown on the fix page. */
   fieldErrors?: Record<string, string[]>;
+  /** draftKey() of the form draft that must reach the server first. */
+  dependsOn?: string;
 };
 
-export type NewQueueItem = Pick<QueueItem, 'label' | 'method' | 'path' | 'fields' | 'files' | 'group' | 'providesRecord'>;
+export type NewQueueItem = Pick<QueueItem, 'label' | 'method' | 'path' | 'fields' | 'files' | 'group' | 'providesRecord' | 'dependsOn'>;
 
 /** Still waiting for its group's record to be created. */
 export function isWaiting(item: QueueItem): boolean {
@@ -62,7 +66,7 @@ export function isWaiting(item: QueueItem): boolean {
 
 export type SyncResult = { sent: number; failed: number; stoppedBy: 'offline' | 'auth' | 'rate_limit' | 'server' | null };
 
-function createItemId(): string {
+export function createItemId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return globalThis.crypto.randomUUID();
   }
@@ -143,6 +147,9 @@ export const offlineQueue = {
     return () => listeners.delete(listener);
   },
 
+  /** Resolves once the items saved on the phone are read. */
+  ready: ensureLoaded,
+
   /** Current items (stable reference until the queue changes). */
   snapshot(): QueueItem[] {
     return items;
@@ -198,6 +205,15 @@ export const offlineQueue = {
     await save(items.filter((i) => !gone.includes(i)));
   },
 
+  /** Removes the unsent signatures of a form draft; answers how many. */
+  async removeDependents(key: string): Promise<number> {
+    await ensureLoaded();
+    const gone = items.filter((i) => i.dependsOn === key);
+    gone.forEach(deleteFiles);
+    if (gone.length > 0) await save(items.filter((i) => i.dependsOn !== key));
+    return gone.length;
+  },
+
   /** Put a failed item back in line. */
   async retry(id: string): Promise<void> {
     await ensureLoaded();
@@ -250,10 +266,12 @@ type TokenSource = string | (() => string | null);
 
 let flushing: Promise<SyncResult> | null = null;
 
+type IsBlocked = (item: QueueItem) => boolean;
+
 /** Send the user's pending items, oldest first. Safe to call often: runs one at a time. */
-function flush(token: TokenSource, userId: number): Promise<SyncResult> {
+function flush(token: TokenSource, userId: number, isBlocked: IsBlocked = (i) => !!i.dependsOn): Promise<SyncResult> {
   if (!flushing) {
-    flushing = run(token, userId).finally(() => {
+    flushing = run(token, userId, isBlocked).finally(() => {
       flushing = null;
       emit();
     });
@@ -262,7 +280,7 @@ function flush(token: TokenSource, userId: number): Promise<SyncResult> {
   return flushing;
 }
 
-async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult> {
+async function run(tokenSource: TokenSource, userId: number, isBlocked: IsBlocked): Promise<SyncResult> {
   await ensureLoaded();
   const result: SyncResult = { sent: 0, failed: 0, stoppedBy: null };
 
@@ -270,7 +288,7 @@ async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult
   for (const id of ids) {
     // Re-read: an earlier item of the same group may have filled in this one's path.
     const item = items.find((i) => i.id === id);
-    if (!item || item.status !== 'pending' || isWaiting(item)) continue;
+    if (!item || item.status !== 'pending' || isWaiting(item) || isBlocked(item)) continue;
     const token = typeof tokenSource === 'function' ? tokenSource() : tokenSource;
     if (!token) return { ...result, stoppedBy: 'auth' };
 
@@ -301,6 +319,12 @@ async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult
         result.sent++;
         continue;
       }
+      // Sent again after its answer was lost: the BA is signed, only an admin may sign over it.
+      if (status === 403 && (await isSignedOnServer(item))) {
+        await save(items.filter((i) => i.id !== item.id));
+        result.sent++;
+        continue;
+      }
       if (status === 401 || status === 403) return { ...result, stoppedBy: 'auth' };
       if (status === 429) return { ...result, stoppedBy: 'rate_limit' };
 
@@ -324,6 +348,28 @@ async function run(tokenSource: TokenSource, userId: number): Promise<SyncResult
   }
 
   return result;
+}
+
+/** A signature item whose BA the server already shows as signed. */
+async function isSignedOnServer(item: QueueItem): Promise<boolean> {
+  const match = /^(\/signatures\/[^/]+)\/([^/]+)$/.exec(item.path);
+  if (!match || item.method !== 'POST') return false;
+  try {
+    const res = await apiRequest<{ signatures: Record<string, { signed: boolean }> }>(match[1]);
+    return !!res.signatures[match[2]]?.signed;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Send now, never queue, with the error as it is. The same key repeats a request whose answer was
+ * lost without doing it twice (the server keeps its answer for a day).
+ */
+export function sendNow<T>(token: string, userId: number, req: NewQueueItem, idempotencyKey?: string): Promise<T> {
+  return send<T>({
+    ...req, id: idempotencyKey ?? createItemId(), userId, createdAt: '', attempts: 0, status: 'pending', lastError: null,
+  }, token);
 }
 
 /**

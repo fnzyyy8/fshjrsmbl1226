@@ -7,6 +7,7 @@ import type {CustomerFormValues} from "@/domains/customers/types";
 import {fixTargetOf} from "@/domains/sync-failed/fix";
 import {ModuleFixForm} from "@/domains/sync-failed/components/module-fix-form";
 import {notify} from "@/lib/dialog";
+import {isHeld} from "@/domains/drafts/sync-runner";
 import {offlineQueue, useQueueItems} from "@/lib/offline-queue";
 import {useAuth} from "@/stores/auth";
 
@@ -23,7 +24,7 @@ export default function SyncFailedFixScreen() {
         // Back to the list first: it shows the new result (sent, or failed again with the reason).
         if (router.canGoBack()) router.back();
         if (!user) return;
-        const result = await offlineQueue.flush(() => useAuth.getState().token, user.id);
+        const result = await offlineQueue.flush(() => useAuth.getState().token, user.id, isHeld);
         if (result.stoppedBy === 'offline') {
             await notify('Tersimpan di HP', 'Belum ada sinyal. Data dikirim otomatis saat online.');
         }
