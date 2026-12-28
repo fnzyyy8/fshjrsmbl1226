@@ -13,7 +13,6 @@ import {MODULE_STATUS} from "@/domains/modules/components/module-card";
 import {type ExtraField, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
 import {useModuleDetail} from "@/domains/modules/queries";
 import {PHOTO_MODULES, type PhotoModule} from "@/domains/photos/slots";
-import {ensureOnline} from "@/lib/offline-sync";
 import {can} from "@/lib/roles";
 import {useAuth} from "@/stores/auth";
 import {useScreenPadding} from "@/lib/use-screen-padding";
@@ -143,11 +142,9 @@ export default function ModuleDetailScreen() {
 
                 {canEdit && (
                     <Button variant="outline" className="rounded-xl"
-                            onPress={async () => {
-                                if (await ensureOnline(`Edit ${name}`)) {
-                                    router.push({pathname: '/edit/[module]/[id]', params: {module, id: String(data.id)}});
-                                }
-                            }}>
+                            onPress={() => router.push({
+                                pathname: '/work/[reff]', params: {reff: data.reff_id_pelanggan, tab: module},
+                            })}>
                         <ButtonText className="text-slate-700">Edit {name}</ButtonText>
                     </Button>
                 )}

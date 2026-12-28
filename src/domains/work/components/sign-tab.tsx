@@ -174,7 +174,10 @@ export function SignTab({user, reff, works, documents, queue, online, onOpen}: {
         }
     }
 
-    const toList = () => router.canDismiss() ? router.dismissAll() : router.replace('/');
+    const toList = () => {
+        if (router.canDismiss()) router.dismissAll();
+        router.navigate('/customers');
+    };
     const startLabel = done.length > 0 ? `Lanjutkan ${ready[0]?.short_label}`
         : later.length > 0 ? `Tanda Tangani ${ready.length} Dokumen` : 'Mulai Tanda Tangan';
     const fillIn = unfinished[0];

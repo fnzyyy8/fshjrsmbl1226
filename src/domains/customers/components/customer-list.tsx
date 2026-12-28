@@ -15,25 +15,26 @@ import {deleteCustomer, lookupCustomer} from "@/domains/customers/api";
 import {CustomerCard} from "@/domains/customers/components/customer-card";
 import {customerKeys, useCustomers} from "@/domains/customers/queries";
 import type {CustomerListItem, CustomerLookup} from "@/domains/customers/types";
-import {inputModuleOf} from "@/domains/modules/config";
+import {useDraftStore} from "@/domains/drafts";
+import {readDraftCustomer} from "@/domains/drafts/customers";
+import {signaturePending} from "@/domains/drafts/dependents";
+import {removeDraft} from "@/domains/drafts/sync-runner";
+import {draftKey, type FormDraft, hasUnsent} from "@/domains/drafts/types";
 import {
     listOfflineCustomers,
     OFFLINE_LIMIT_PER_ACCOUNT,
-    type OfflineCustomer,
     saveOfflineCustomer,
 } from "@/domains/offline-customers/storage";
+import {ContinueCard, GasInCard} from "@/domains/work/components/continue-card";
+import {lastDraft, moduleChips, waitingForGasIn, WORK_MODULES} from "@/domains/work/customer-work";
 import {confirmDialog, notify} from "@/lib/dialog";
+import {useQueueItems} from "@/lib/offline-queue";
 import {ensureOnline, useIsOnline} from "@/lib/offline-sync";
 import {can} from "@/lib/roles";
 import {useRealtimeRefresh} from "@/lib/use-realtime-refresh";
 import {useAuth} from "@/stores/auth";
 
-/** Module actions of the sheet: user module key, label, and the list field telling whether it exists. */
-const MODULE_ACTIONS = [
-    {key: 'sk', label: 'SK', field: 'sk_data'},
-    {key: 'sr', label: 'SR', field: 'sr_data'},
-    {key: 'gas_in', label: 'Gas In', field: 'gas_in_data'},
-] as const;
+const NO_DRAFTS: Record<string, FormDraft> = {};
 
 /** Customer status filter (calon_pelanggan.status). */
 const FILTERS = [
@@ -45,8 +46,8 @@ const FILTERS = [
 ];
 
 /**
- * A customer saved on the phone (Data Offline) as a list item. The saved data has only the
- * module statuses, not their IDs: id 0 means "exists", and editing it waits for the online list.
+ * A customer kept on the phone (Data Offline, or with a draft) as a list item. The saved data has
+ * only the module statuses, not their IDs: id 0 means "exists".
  */
 function offlineListItem(c: CustomerLookup): CustomerListItem {
     const record = (status: string | null | undefined) => (status ? {id: 0, module_status: status} : undefined);
@@ -72,8 +73,8 @@ function matches(c: CustomerListItem, search: string, status: string): boolean {
 }
 
 /**
- * Customer list with its actions (detail, edit, Buat / Edit SK SR Gas In, simpan offline).
- * Without a connection it lists the customers this account saved on the phone (Data Offline).
+ * Customer list with its actions (detail, edit, SK / SR / Gas In of the customer, simpan offline).
+ * Without a connection it lists the customers this account has on the phone: Data Offline and drafts.
  */
 export function CustomerList() {
     const queryClient = useQueryClient();
@@ -84,16 +85,33 @@ export function CustomerList() {
     const [selected, setSelected] = useState<CustomerListItem | null>(null);
     const {data, error, isPending, isRefetching, refetch, fetchNextPage, hasNextPage, isFetchingNextPage} =
         useCustomers(search, status);
-    const offline = useIsOnline() === false;
+    const online = useIsOnline();
+    const offline = online === false;
+    const allDrafts = useDraftStore((s) => user && s.userId === user.id ? s.drafts : NO_DRAFTS);
+    const drafts = useMemo(() => Object.values(allDrafts), [allDrafts]);
+    const queue = useQueueItems();
 
-    // Customers saved on the phone: the list while offline (reloaded when the connection drops).
-    const [saved, setSaved] = useState<OfflineCustomer[]>([]);
+    // Customers on the phone: the list while offline (reloaded when the connection drops).
+    const [saved, setSaved] = useState<CustomerLookup[]>([]);
+    const draftReffs = [...new Set(drafts.map((d) => d.reff))].sort().join(',');
     useEffect(() => {
         if (!offline || !user) return;
-        listOfflineCustomers(user).then(setSaved).catch(() => setSaved([]));
-    }, [offline, user]);
+        let cancelled = false;
+        void Promise.all([
+            listOfflineCustomers(user).catch(() => []),
+            Promise.all(draftReffs.split(',').filter(Boolean).map((reff) => readDraftCustomer(user.id, reff))),
+        ]).then(([kept, withDraft]) => {
+            if (cancelled) return;
+            const found = [...withDraft.filter((c) => c !== null), ...kept.map((k) => k.customer)];
+            // One entry per customer: with a draft and in Data Offline is still one.
+            setSaved([...new Map(found.map((c) => [c.reff_id_pelanggan, c])).values()]);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [offline, user, draftReffs]);
     const offlineItems = useMemo(
-        () => saved.map((s) => offlineListItem(s.customer)).filter((c) => matches(c, search, status)),
+        () => saved.map((s) => offlineListItem(s)).filter((c) => matches(c, search, status)),
         [saved, search, status],
     );
 
@@ -143,9 +161,24 @@ export function CustomerList() {
         }
     }
 
+    /** Throws the form on this phone away; what the server has stays. */
+    async function discardDraft(draft: FormDraft, label: string) {
+        const lost = hasUnsent(draft) ? 'Isian dan foto yang belum terkirim ke server akan hilang.'
+            : 'Semua isiannya sudah ada di server.';
+        if (await confirmDialog(`Hapus draft ${label}?`, `${draft.reff}\n${lost}`, 'Hapus draft')) await removeDraft(draftKey(draft));
+    }
+
+    const userModules = (user?.modules ?? []).map((m) => m.key);
     const actions: SheetAction[] = [];
     if (selected) {
         const reff = selected.reff_id_pelanggan;
+        // The forms come first: they are what a field worker opens this sheet for.
+        for (const m of WORK_MODULES.filter((w) => userModules.includes(w.key))) {
+            actions.push({
+                label: m.label, tone: 'amber',
+                onPress: () => router.push({pathname: '/work/[reff]', params: {reff, tab: m.module}}),
+            });
+        }
         actions.push({
             label: 'Detail Pelanggan', tone: 'green',
             onPress: async () => {
@@ -160,33 +193,11 @@ export function CustomerList() {
                 },
             });
         }
-        // "Buat SK" when the customer has no SK yet, "Edit SK" when it has one; only for the account's modules.
-        const userModules = new Set((user?.modules ?? []).map((m) => m.key));
-        for (const m of MODULE_ACTIONS) {
-            const slug = inputModuleOf(m.key);
-            if (!slug || !userModules.has(m.key)) continue;
-            const record = selected[m.field];
-            if (record) {
-                // Edit only while the status allows it (e.g. not in review for a field account).
-                if (!can.editModule(user, m.key, record.module_status)) continue;
-                actions.push({
-                    label: `Edit ${m.label}`, tone: 'amber',
-                    onPress: async () => {
-                        if (!(await ensureOnline(`Edit ${m.label}`))) return;
-                        // Picked from the offline list: the record ID comes with the online list.
-                        if (!record.id) {
-                            await notify('Muat ulang daftar', `Buka lagi daftar pelanggan saat online untuk edit ${m.label}.`);
-                            return;
-                        }
-                        router.push({pathname: '/edit/[module]/[id]', params: {module: slug, id: String(record.id)}});
-                    },
-                });
-            } else {
-                actions.push({
-                    label: `Buat ${m.label}`, tone: 'amber',
-                    onPress: () => router.push({pathname: '/create/[module]', params: {module: slug, reff}}),
-                });
-            }
+        for (const m of WORK_MODULES.filter((w) => userModules.includes(w.key))) {
+            const draft = drafts.find((d) => d.reff === reff && d.module === m.module);
+            // An unsent signature belongs to it: the work screen explains what to do then.
+            if (!draft || signaturePending(queue, draftKey(draft))) continue;
+            actions.push({label: `Hapus draft ${m.label} di HP`, tone: 'red', onPress: () => discardDraft(draft, m.label)});
         }
         if (can.deleteCustomer(user)) {
             const customer = selected;
@@ -203,9 +214,19 @@ export function CustomerList() {
 
     const items = offline ? offlineItems : data?.pages.flatMap((page) => page.data) ?? [];
     const total = offline ? offlineItems.length : data?.pages[0]?.total;
+    // Shortcuts to go on with, not while searching.
+    const toContinue = search || status || !user ? null : lastDraft(drafts, user.id);
+    const gasIn = search || status ? null
+        : waitingForGasIn(items.filter((c) => !drafts.some((d) => d.reff === c.reff_id_pelanggan)), userModules);
+    const header = toContinue || gasIn ? (
+        <View className="mb-4 gap-3">
+            {toContinue && <ContinueCard draft={toContinue}/>}
+            {gasIn && <GasInCard customer={gasIn}/>}
+        </View>
+    ) : null;
     const loading = !offline && isPending && !error;
     const emptyText = offline
-        ? (saved.length ? 'Tidak ada data yang cocok.' : 'Belum ada pelanggan yang disimpan offline.')
+        ? (saved.length ? 'Tidak ada data yang cocok.' : 'Belum ada pelanggan yang tersimpan di HP.')
         : error?.message ?? (search || status ? 'Tidak ada data yang cocok.' : 'Belum ada data pelanggan.');
 
     return (
@@ -216,7 +237,7 @@ export function CustomerList() {
             {offline && (
                 <View className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
                     <Text className="text-sm text-amber-800">
-                        Tidak ada jaringan: menampilkan pelanggan yang disimpan offline di HP ini.
+                        Tidak ada jaringan: menampilkan pelanggan yang tersimpan di HP ini.
                     </Text>
                 </View>
             )}
@@ -229,8 +250,11 @@ export function CustomerList() {
         <FlashList data={items}
                    keyExtractor={(c) => c.reff_id_pelanggan}
                    renderItem={({item}) => (
-                       <CustomerCard customer={item} onPress={() => setSelected(item)}/>
+                       <CustomerCard customer={item} onPress={() => setSelected(item)}
+                                     chips={moduleChips(item, drafts, online)}/>
                    )}
+                   extraData={`${online}${drafts.map((d) => d.revision + d.syncedRevision).join()}`}
+                   ListHeaderComponent={header}
                    contentContainerStyle={{padding: 16, paddingBottom: 96}}
                    keyboardShouldPersistTaps="handled"
                    refreshing={!offline && isRefetching && !isFetchingNextPage}

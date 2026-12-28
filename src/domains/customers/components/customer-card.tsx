@@ -4,6 +4,7 @@ import {CopyButton} from "@/components/copy-button";
 import {HStack} from "@/components/ui/hstack";
 import {Text} from "@/components/ui/text";
 import type {CustomerListItem} from "@/domains/customers/types";
+import type {TabStatus} from "@/domains/work/status";
 
 /** calon_pelanggan.status => badge text and colours (same badge as the SK / SR / Gas In cards). */
 const STATUS: Record<string, { label: string, className: string }> = {
@@ -23,11 +24,23 @@ const PROGRESS: Record<string, string> = {
     batal: 'Batal',
 };
 
+/** Same colours as the tabs of the work screen. */
+const CHIP: Record<TabStatus, string> = {
+    'Belum diisi': 'bg-slate-100 text-slate-600',
+    'Draft': 'bg-amber-100 text-amber-800',
+    'Tunggu sinyal': 'bg-amber-100 text-amber-800',
+    'Lengkap': 'bg-emerald-100 text-emerald-800',
+    'Terkirim': 'bg-emerald-100 text-emerald-800',
+    'Ditolak': 'bg-red-100 text-red-800',
+};
+
 type Props = {
     customer: CustomerListItem; onPress?: () => void;
+    /** SK / SR / Gas In, with what is on this phone. */
+    chips: { label: string, status: TabStatus }[];
 }
 
-export function CustomerCard({customer, onPress}: Props) {
+export function CustomerCard({customer, onPress, chips}: Props) {
     const area = [customer.padukuhan, customer.kelurahan].filter(Boolean).join(', ');
     const status = STATUS[customer.status] ?? {label: customer.status, className: 'bg-gray-100 text-gray-800'};
     const progress = customer.progress_status ? PROGRESS[customer.progress_status] ?? customer.progress_status : '-';
@@ -49,6 +62,13 @@ export function CustomerCard({customer, onPress}: Props) {
                     {[customer.alamat, area].filter(Boolean).join(', ')}
                 </Text>
             )}
+            <View className="mt-3 flex-row flex-wrap gap-2">
+                {chips.map((c) => (
+                    <Text key={c.label} size="xs" className={`overflow-hidden rounded-full px-2 py-0.5 font-semibold ${CHIP[c.status]}`}>
+                        {c.label}: {c.status}
+                    </Text>
+                ))}
+            </View>
             <HStack className="mt-3 justify-between border-t border-slate-100 pt-2">
                 <Text size="xs" className="text-slate-500">Progres: {progress}</Text>
             </HStack>

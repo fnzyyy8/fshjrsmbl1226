@@ -34,7 +34,7 @@ const HIDDEN_MODULES = ['jalur_lowering', 'jalur_joint'];
 
 /**
  * Calon Pelanggan opens the customer list (offline: the customers saved on the phone);
- * modules whose form is already in the app open it directly; the others show the module screen.
+ * SK / SR / Gas In ask for the customer first, then open its work screen; the others show the module screen.
  */
 function openModule(key: string) {
     if (key === 'customers') {
