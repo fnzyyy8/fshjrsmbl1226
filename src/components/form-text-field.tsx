@@ -22,6 +22,8 @@ type Props<T extends FieldValues> = Omit<
     /** Short note under the input, hidden while an error is shown. */
     hint?: string;
     rules?: RegisterOptions<T, Path<T>>;
+    /** Called after the field loses focus, e.g. to save it. */
+    onLeave?: () => void;
 };
 
 
@@ -30,7 +32,7 @@ type Props<T extends FieldValues> = Omit<
  *
  *   <FormTextField control={form.control} name="nama_proyek" label="Nama Proyek *" rules={{required: 'Wajib diisi'}}/>
  */
-export function FormTextField<T extends FieldValues>({control, name, label, hint, rules, ...input}: Props<T>) {
+export function FormTextField<T extends FieldValues>({control, name, label, hint, rules, onLeave, ...input}: Props<T>) {
 
     const multiline = !!input.multiline
     return (
@@ -38,7 +40,7 @@ export function FormTextField<T extends FieldValues>({control, name, label, hint
             control={control}
             name={name}
             rules={rules}
-            render={({field: {onChange, onBlur, value}, fieldState: {error}}) => (
+            render={({field: {onChange, onBlur, value, ref}, fieldState: {error}}) => (
                 <FormControl isInvalid={!!error}>
                     <FormControlLabel>
                         <FormControlLabelText className="text-slate-700">{label}</FormControlLabelText>
@@ -48,7 +50,13 @@ export function FormTextField<T extends FieldValues>({control, name, label, hint
                         <InputField
                             className="text-slate-900 placeholder:text-slate-400" {...input} value={value ?? ''}
                             textAlignVertical={multiline ? 'top' : 'bottom'}
-                            onChangeText={onChange} onBlur={onBlur}/>
+                            onChangeText={onChange}
+                            // The ref lets the page move focus here with form.setFocus().
+                            ref={ref}
+                            onBlur={() => {
+                                onBlur();
+                                onLeave?.();
+                            }}/>
                     </Input>
                     {!!hint && !error && (
                         <FormControlHelper>

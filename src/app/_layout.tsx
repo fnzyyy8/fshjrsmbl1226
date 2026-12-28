@@ -86,6 +86,7 @@ function RootNavigator() {
                     <Stack.Screen name="customers/edit/[reff]" options={{title: 'Edit Pelanggan'}}/>
                     <Stack.Screen name="signatures/[reff]/[baType]" options={{title: 'Tanda Tangan BA'}}/>
                     <Stack.Screen name="profile-signature" options={{title: 'Tanda Tangan Saya'}}/>
+                    <Stack.Screen name="work/[reff]" options={{title: 'Pelanggan'}}/>
                     <Stack.Screen name="create/[module]" options={{title: 'Tambah Data'}}/>
                     <Stack.Screen name="edit/[module]/[id]" options={{title: 'Edit Data'}}/>
                     <Stack.Screen name="detail/[module]/[id]" options={{title: 'Detail'}}/>

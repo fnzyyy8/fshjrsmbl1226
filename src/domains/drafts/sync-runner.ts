@@ -143,18 +143,22 @@ export const draftSync = {
      */
     prune(): Promise<void> {
         return serial(async () => {
+            let removed = false;
             for (const key of loadedKeys()) {
                 const draft = draftStore.getState().drafts[key];
                 if (!draft?.recordId || hasUnsent(draft) || draft.problem) continue;
                 const outcome = await runOne(key, {refresh: true});
-                if (outcome === 'offline' || outcome === 'auth') return;
+                if (outcome === 'offline' || outcome === 'auth') break;
 
                 const now = draftStore.getState().drafts[key];
                 if (now && !now.problem && !hasUnsent(now) && isSentStatus(now.base?.moduleStatus)
                     && !signaturePending(offlineQueue.snapshot(), key)) {
                     await removeDraft(key);
+                    removed = true;
                 }
             }
+            // The screens now show the server's own record.
+            if (removed) void refreshLists();
         });
     },
 

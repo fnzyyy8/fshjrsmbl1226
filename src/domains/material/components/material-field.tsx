@@ -12,10 +12,12 @@ type Props = {
     item: MaterialItem,
     /** Keyboard "next" key: focus the following row. Not given on the last row (shows "done"). */
     onNext?: () => void,
+    /** Called after the field loses focus, e.g. to save it. */
+    onLeave?: () => void,
 }
 
 /** One material row: label on the left, a number box on the right (whole numbers for pcs, decimals for m). */
-export function MaterialField({control, item, onNext}: Props) {
+export function MaterialField({control, item, onNext, onLeave}: Props) {
     const isLength = item.unit === 'm'
     return (
         <Controller
@@ -43,7 +45,10 @@ export function MaterialField({control, item, onNext}: Props) {
                                 // "next" keeps the keyboard open while the focus moves on.
                                 submitBehavior={onNext ? 'submit' : 'blurAndSubmit'}
                                 onSubmitEditing={onNext}
-                                value={value ?? ''} onBlur={onBlur}
+                                value={value ?? ''} onBlur={() => {
+                                    onBlur()
+                                    onLeave?.()
+                                }}
                                 onChangeText={(t) => onChange(isLength ? t.replace(',', '.') : t)}/>
                         </Input>
                         <Text size="sm" className="w-7 text-slate-500">{item.unit}</Text>

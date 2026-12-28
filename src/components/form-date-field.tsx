@@ -18,6 +18,8 @@ type Props<T extends FieldValues> = {
     rules?: RegisterOptions<T, Path<T>>;
     minimumDate?: Date;
     maximumDate?: Date;
+    /** Called after a date is picked, e.g. to save it. */
+    onPicked?: () => void;
 };
 
 /** 'YYYY-MM-DD' (the format Laravel expects) → Date at local midnight, or undefined. */
@@ -47,6 +49,7 @@ export function FormDateField<T extends FieldValues>({
                                                          rules,
                                                          minimumDate,
                                                          maximumDate,
+                                                         onPicked,
                                                      }: Props<T>) {
     return (
         <Controller
@@ -63,7 +66,10 @@ export function FormDateField<T extends FieldValues>({
                         format="DD/MM/YYYY"
                         placeholder={placeholder}
                         value={parseDate(value)}
-                        onChange={(date) => onChange(date ? toDateString(date) : '')}
+                        onChange={(date) => {
+                            onChange(date ? toDateString(date) : '');
+                            onPicked?.();
+                        }}
                         minimumDate={minimumDate}
                         maximumDate={maximumDate}
                     >
