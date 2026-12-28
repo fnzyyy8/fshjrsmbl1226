@@ -12,12 +12,12 @@ import type {QueueItem} from '@/lib/offline-queue';
 /** BA module ('sk', 'sr', 'gas_in') to its API path / photo module. */
 const PATHS: Record<string, 'sk' | 'sr' | 'gas-in'> = {sk: 'sk', sr: 'sr', gas_in: 'gas-in'};
 
-/** Isometric BAs also need the drawing, made on the web: never ready from the outbox. */
-const FROM_OUTBOX = new Set(['ba_sk', 'ba_sr', 'ba_mgrt', 'ba_gas_in']);
+/** Isometric BAs also need the drawing, made on the web: never ready from the phone alone. */
+export const SIGNABLE_FROM_PHONE = new Set(['ba_sk', 'ba_sr', 'ba_mgrt', 'ba_gas_in']);
 
 export function readyInOutbox(items: QueueItem[], reff: string, baType: string, module: string): boolean {
     const path = PATHS[module];
-    if (!path || !FROM_OUTBOX.has(baType)) return false;
+    if (!path || !SIGNABLE_FROM_PHONE.has(baType)) return false;
 
     const saves = items.filter((i) => i.method !== 'DELETE'
         && new RegExp(`^/${path}(?:/[^/]+)?$`).test(i.path)
