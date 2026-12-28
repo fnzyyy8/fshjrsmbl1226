@@ -1,10 +1,9 @@
 import {Stack, useLocalSearchParams} from 'expo-router';
 import {useEffect, useState} from 'react';
-import {ActivityIndicator, ScrollView, View} from 'react-native';
+import {ActivityIndicator, View} from 'react-native';
 
 import {Text} from '@/components/ui/text';
 import {Brand} from '@/constants/brand';
-import {BaSignatureCard} from '@/domains/ba-signatures/components/ba-signature-card';
 import {draftStore, useDraftStore} from '@/domains/drafts';
 import {missingOf} from '@/domains/drafts/completeness';
 import {saveDraftCustomer} from '@/domains/drafts/customers';
@@ -14,6 +13,7 @@ import {INPUT_MODULES, type InputModule, inputModuleOf} from '@/domains/modules/
 import {ModuleForm} from '@/domains/work/components/module-form';
 import {Notice} from '@/domains/work/components/parts';
 import {SaveStatus} from '@/domains/work/components/save-status';
+import {SignTab} from '@/domains/work/components/sign-tab';
 import {StepRow} from '@/domains/work/components/step-row';
 import {type WorkTab, WorkTabs} from '@/domains/work/components/work-tabs';
 import {nextModule} from '@/domains/work/record';
@@ -136,9 +136,8 @@ function CustomerWork({user, reff, startTab, startStep}: { user: User, reff: str
                             onRetry={() => void draftStore.getState().retrySave(draftKey(work.ref))}/>
             )}
             {!work ? (
-                <ScrollView contentContainerStyle={{padding: 16}}>
-                    <BaSignatureCard reff={reff}/>
-                </ScrollView>
+                <SignTab user={user} reff={reff} works={mine} documents={documents} queue={queue} online={online}
+                         onOpen={open}/>
             ) : canOpen ? (
                 <>
                     <StepRow steps={stepsOf(work.module)} active={active} onChange={(s) => open(tab, s)}

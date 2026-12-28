@@ -19,7 +19,7 @@ export type WorkDocuments = {
     queued: Map<string, QueueItem>,
     loading: boolean,
     error: string | null,
-    refetch: () => Promise<unknown>,
+    refetch: ReturnType<typeof useBaStatuses>['refetch'],
 };
 
 /** The BA documents of the customer: what can be signed now, what follows, what is done. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {draftBaValues, groupDocuments, nextDocument} from '@/domains/ba-signatures/run';
+import {draftBaValues, groupDocuments, nextDocument, planRun} from '@/domains/ba-signatures/run';
 import type {BaStatus} from '@/domains/ba-signatures/types';
 import {fullSk} from '@/domains/drafts/fixtures';
 
@@ -72,4 +72,27 @@ test('the preview prints what is in the draft', () => {
     assert.equal(values['sk_data.tanggal_instalasi'], '2026-12-28');
     assert.equal(values['sk_data.tekanan_uji'], '2.5');
     assert.deepEqual(draftBaValues([], '00123456'), {});
+});
+
+test('a run takes only documents whose data the server has, as the server sees them now', () => {
+    const ready = [ba('ba_sk', 'sk'), ba('ba_sr', 'sr'), ba('ba_mgrt', 'sr'), ba('ba_gas_in', 'gas_in')];
+    const fresh = {
+        ba_sk: ba('ba_sk', 'sk', {can_preview_and_sign: true}),
+        ba_sr: ba('ba_sr', 'sr', {can_preview_and_sign: true, signed: true}),
+        ba_mgrt: ba('ba_mgrt', 'sr', {can_preview_and_sign: false, blocked_reason: 'Foto MGRT belum ada'}),
+        ba_gas_in: ba('ba_gas_in', 'gas_in', {can_preview_and_sign: true}),
+    };
+    const plan = planRun({ready, fresh, unsent: new Set(['gas_in'])});
+    assert.deepEqual(plan.run.map((s) => s.ba_type), ['ba_sk']);
+    assert.deepEqual(plan.held, [
+        {label: 'ba_mgrt', reason: 'Foto MGRT belum ada'},
+        {label: 'ba_gas_in', reason: 'Data terbaru belum terkirim ke server'},
+    ]);
+});
+
+test('without the server every document that can be made on the phone is in the run', () => {
+    const ready = [ba('ba_sk', 'sk'), ba('iso_sk', 'sk', {can_preview_and_sign: true})];
+    const plan = planRun({ready, fresh: null, unsent: new Set(['sk'])});
+    assert.deepEqual(plan.run.map((s) => s.ba_type), ['ba_sk']);
+    assert.deepEqual(plan.held, [{label: 'iso_sk', reason: 'Butuh sinyal'}]);
 });

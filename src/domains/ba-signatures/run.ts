@@ -54,6 +54,28 @@ export function groupDocuments({statuses, phone, queued, online, missingPhotos}:
     return groups;
 }
 
+/**
+ * The documents of a run, just before it starts. `fresh` is what the server says after the drafts were
+ * sent, null when it cannot be reached: then the phone's own preview is signed. `unsent` are modules
+ * whose newest data the server refused or did not get: its document would show old values.
+ */
+export function planRun({ready, fresh, unsent}: {
+    ready: BaStatus[], fresh: Record<string, BaStatus> | null, unsent: Set<string>,
+}): { run: BaStatus[], held: { label: string, reason: string }[] } {
+    const run: BaStatus[] = [];
+    const held: { label: string, reason: string }[] = [];
+    for (const doc of ready) {
+        const now = fresh?.[doc.ba_type];
+        if (now?.signed) continue;
+        const reason = !fresh ? (SIGNABLE_FROM_PHONE.has(doc.ba_type) ? null : 'Butuh sinyal')
+            : unsent.has(doc.module) ? 'Data terbaru belum terkirim ke server'
+                : now?.can_preview_and_sign ? null : now?.blocked_reason ?? 'Belum siap';
+        if (reason) held.push({label: doc.short_label, reason});
+        else run.push(doc);
+    }
+    return {run, held};
+}
+
 /** The document after `current` in this run; null after the last one. */
 export function nextDocument(run: string[], current: string): string | null {
     const index = run.indexOf(current);
