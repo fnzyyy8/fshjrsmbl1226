@@ -13,6 +13,7 @@ import {AppLoading} from '@/components/app-loading';
 import {AppProviders} from '@/components/app-providers';
 import {UpdateDialog} from '@/components/dialog/update-dialog';
 import {Brand} from '@/constants/brand';
+import {useLoadDrafts} from '@/domains/drafts/use-load-drafts';
 import {useForceUpdate} from '@/lib/use-force-update';
 import {useAuth} from '@/stores/auth';
 import '../../global.css'
@@ -37,6 +38,7 @@ function RootNavigator() {
     const {isLoading, user} = useAuth();
     const [minTimePassed, setMinTimePassed] = useState(false);
     const update = useForceUpdate();
+    useLoadDrafts();
 
     // Check the token saved on the device once, on app start.
     useEffect(() => {
