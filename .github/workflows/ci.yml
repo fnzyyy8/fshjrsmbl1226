@@ -31,3 +31,6 @@ jobs:
 
       - name: Lint
         run: npx expo lint src
+
+      - name: Unit tests
+        run: node --import ./scripts/test-alias.mjs --test "src/**/*.test.ts"
