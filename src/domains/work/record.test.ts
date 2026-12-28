@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {fullSk} from '@/domains/drafts/fixtures';
-import {moduleRecord, nextModule, phoneState, type RecordSources, viewOf, waitsInOldQueue} from '@/domains/work/record';
+import {
+    moduleRecord, nextModule, phoneState, type RecordSources, repairState, startOver, stepOf, viewOf, waitsInOldQueue,
+} from '@/domains/work/record';
 
 const canEdit = (status: string | null) => ['draft', 'rejected'].includes(status ?? 'draft');
 const sources = (patch: Partial<RecordSources> = {}): RecordSources => ({
@@ -85,4 +87,52 @@ test('the next form follows the modules of the account', () => {
     assert.equal(nextModule(['sk', 'sr', 'gas-in'], 'sk'), 'sr');
     assert.equal(nextModule(['sk', 'gas-in'], 'sk'), 'gas-in');
     assert.equal(nextModule(['sk'], 'sk'), null);
+});
+
+const signed = {signed: true, signatureWaiting: false, dataLock: null};
+const open = {signed: false, signatureWaiting: false, dataLock: null};
+const base = (moduleStatus: string, photoStatus = 'draft') => ({
+    values: fullSk.values, moduleStatus, dataLock: null,
+    photos: {valve: {url: 'v.jpg', status: photoStatus, rejection_reason: 'Buram'}},
+});
+const {valve: _valve, ...otherPhotos} = fullSk.photos;
+
+test('a rejected photo must be replaced before the repair is sent', () => {
+    const rejected = {...fullSk, recordId: 7, base: base('rejected', 'tracer_rejected')};
+    assert.equal(repairState({...rejected, photos: otherPhotos}, signed), 'waiting');
+    assert.equal(repairState(rejected, signed), 'ready');
+    assert.equal(repairState({...rejected, syncedRevision: 1}, signed), 'waiting');
+});
+
+test('a rejected Berita Acara needs a Super Admin first', () => {
+    const rejected = {...fullSk, recordId: 7, base: base('rejected')};
+    assert.equal(repairState(rejected, signed), 'ba-rejected');
+    assert.equal(repairState(rejected, open), 'ready');
+});
+
+test('data in review that may be edited goes out with the button only', () => {
+    const review = {...fullSk, recordId: 7, base: base('tracer_review')};
+    assert.equal(repairState(review, open), 'ready');
+    assert.equal(repairState({...review, syncedRevision: 1}, open), 'none');
+    assert.equal(repairState({...fullSk, recordId: 7, base: base('draft')}, open), 'none');
+    assert.equal(repairState(fullSk, open), 'none');
+});
+
+test('every refused field is found on its step', () => {
+    assert.equal(stepOf('sk', 'tekanan_uji'), 'data');
+    assert.equal(stepOf('sk', 'panjang_pipa_gl_medium_m'), 'material');
+    assert.equal(stepOf('sk', 'konversi__kompor'), 'material');
+    assert.equal(stepOf('sk', 'valve'), 'photos');
+    assert.equal(stepOf('sr', 'jenis_tapping'), 'data');
+    assert.equal(stepOf('gas-in', 'foto_regulator'), 'photos');
+});
+
+test('a record deleted on the server is made again with everything on the phone', () => {
+    const {photos, ...d} = startOver({
+        ...fullSk, recordId: 7, base: base('draft'), syncedRevision: 1, problem: {kind: 'missing', message: 'x'},
+        photos: {valve: {file: 'v.jpg', revision: 1, uploadedRevision: 1, sendingRevision: 1}},
+    });
+    assert.deepEqual([d.recordId, d.base, d.create, d.problem], [undefined, undefined, undefined, undefined]);
+    assert.ok(d.revision > d.syncedRevision);
+    assert.deepEqual(photos.valve, {file: 'v.jpg', revision: 1, uploadedRevision: 0});
 });

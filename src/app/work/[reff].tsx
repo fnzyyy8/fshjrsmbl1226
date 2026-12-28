@@ -59,7 +59,10 @@ function CustomerWork({user, reff, startTab, startStep}: { user: User, reff: str
     const [tab, setTab] = useState(startTab === SIGN || modules.includes(startTab as InputModule) ? startTab as string : modules[0] ?? SIGN);
     const [steps, setSteps] = useState<Partial<Record<string, DraftStep>>>(
         () => ['data', 'material', 'photos'].includes(startStep ?? '') ? {[tab]: startStep as DraftStep} : {});
-    const [focusKey, setFocusKey] = useState<string | null>(null);
+    // Goes up when a draft is thrown away, so its form starts again without the old input.
+    const [cleared, setCleared] = useState(0);
+    // A new object each time: the same field can be asked for twice.
+    const [focus, setFocus] = useState<{ key: string } | null>(null);
 
     const online = useIsOnline();
     const queue = useQueueItems().filter((i) => i.userId === user.id);
@@ -93,7 +96,7 @@ function CustomerWork({user, reff, startTab, startStep}: { user: User, reff: str
         // The form that closes has saved its input; send it now when it is complete.
         if (work?.draft && nextTab !== tab) void draftSync.run({key: draftKey(work.ref)});
         setTab(nextTab);
-        setFocusKey(key);
+        setFocus(key ? {key} : null);
         if (step) setSteps((all) => ({...all, [nextTab]: step}));
     }
 
@@ -140,9 +143,10 @@ function CustomerWork({user, reff, startTab, startStep}: { user: User, reff: str
                 <>
                     <StepRow steps={stepsOf(work.module)} active={active} onChange={(s) => open(tab, s)}
                              done={new Set(stepsOf(work.module).filter((s) => !missing.has(s)))}/>
-                    <ModuleForm key={work.module} work={work} customer={customer} lock={lockOf(work, documents, queue)}
-                                steps={stepsOf(work.module)} step={active} onStep={(s) => open(tab, s)}
-                                focusKey={focusKey} actions={actions}/>
+                    <ModuleForm key={`${work.module}-${cleared}`} work={work} customer={customer}
+                                lock={lockOf(work, documents, queue)} items={queue} onDeleted={() => setCleared((n) => n + 1)}
+                                steps={stepsOf(work.module)} step={active} onStep={(s, key) => open(tab, s, key)}
+                                focus={focus} actions={actions}/>
                 </>
             ) : work.record.state === 'loading' ? <Loading/> : (
                 <View className="p-4"><Notice tone="amber" text={work.record.reason}/></View>

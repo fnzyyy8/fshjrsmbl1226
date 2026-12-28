@@ -1,6 +1,11 @@
-import {isComplete} from '@/domains/drafts/completeness';
-import type {DraftRef, FormDraft} from '@/domains/drafts/types';
-import {INPUT_MODULES, type InputModule} from '@/domains/modules/config';
+import {isComplete, isRejectedPhoto} from '@/domains/drafts/completeness';
+import {dataLocked, type LockState} from '@/domains/drafts/dependents';
+import {waitsForButton} from '@/domains/drafts/sync';
+import {type DraftRef, type DraftStep, type FormDraft, hasUnsent} from '@/domains/drafts/types';
+import {conversionKey} from '@/domains/material/conversion';
+import {MATERIAL_MODULES, type MaterialGroup, type MaterialModule} from '@/domains/material/items';
+import {type ExtraField, INPUT_MODULES, type InputModule} from '@/domains/modules/config';
+import {PHOTO_MODULES} from '@/domains/photos/slots';
 
 /*
  * What one SK / SR / Gas In tab of a customer may show, from everything known about its data: the
@@ -90,4 +95,37 @@ export function phoneState(draft: FormDraft | undefined): 'complete' | 'incomple
 
 export function nextModule(modules: InputModule[], current: InputModule): InputModule | null {
     return modules[modules.indexOf(current) + 1] ?? null;
+}
+
+/** "jenis_tapping" is a field and a photo of SR: a refused photo is named by the slot that was sent. */
+export function stepOf(module: InputModule, key: string): DraftStep {
+    const input = INPUT_MODULES[module];
+    if ((input.extraFields as ExtraField[]).some((f) => f.key === key)) return 'data';
+    if (PHOTO_MODULES[module].slots.some((s) => s.key === key)) return 'photos';
+    if (key.startsWith(conversionKey(''))) return 'material';
+    const groups: MaterialGroup[] = input.hasMaterial ? MATERIAL_MODULES[module as MaterialModule].groups : [];
+    return groups.some((g) => g.items.some((item) => item.key === key)) ? 'material' : 'data';
+}
+
+/**
+ * Data a reviewer refused, or that is with one: changes go out only with "Kirim perbaikan".
+ * waiting: something must still be replaced or filled in. ba-rejected: the customer has to sign
+ * again, which only a Super Admin can make possible.
+ */
+export function repairState(d: FormDraft, lock: LockState): 'none' | 'waiting' | 'ready' | 'ba-rejected' {
+    const status = d.base?.moduleStatus;
+    if (!waitsForButton(status)) return 'none';
+    if (status !== 'rejected') return hasUnsent(d) && !dataLocked(lock) && isComplete(d.module, d) ? 'ready' : 'none';
+    const photoRejected = Object.values(d.base?.photos ?? {}).some((p) => isRejectedPhoto(p.status));
+    if (!photoRejected && dataLocked(lock)) return 'ba-rejected';
+    return hasUnsent(d) && isComplete(d.module, d) ? 'ready' : 'waiting';
+}
+
+/** The record is gone from the server: the draft as if it was never sent. */
+export function startOver({recordId: _id, base: _base, create: _create, problem: _problem, ...d}: FormDraft): FormDraft {
+    return {
+        ...d, revision: d.revision + 1,
+        photos: Object.fromEntries(Object.entries(d.photos)
+            .map(([slot, {sendingRevision: _s, ...p}]) => [slot, {...p, uploadedRevision: 0}])),
+    };
 }
