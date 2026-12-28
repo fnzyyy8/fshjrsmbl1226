@@ -112,6 +112,7 @@ export function createDraftStore(storage: DraftStorage): StoreApi<DraftStoreStat
                             file: path, revision: draft.revision, uploadedRevision: 0,
                             ...(file.pdfName ? {pdfName: file.pdfName} : {}),
                             ...(file.takenAt ? {takenAt: file.takenAt} : {}),
+                            ...(draft.photos[slot]?.sendingRevision ? {sendingRevision: draft.photos[slot].sendingRevision} : {}),
                         },
                     },
                 });

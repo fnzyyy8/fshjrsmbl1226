@@ -102,14 +102,15 @@ export function mergeDraft(d: FormDraft, server: ServerSnapshot, opts: { signatu
         const theirs = server.photos[slot];
         const old = d.base?.photos[slot];
         const sent = own.uploadedRevision >= own.revision;
-        const ours = own.sendingRevision === own.revision;
+        // Set since the last base: we uploaded to this slot ourselves, maybe an earlier photo.
+        const ours = own.sendingRevision !== undefined;
         // The server moves the files itself once the CGP approved them.
         const changed = !!theirs && theirs.status !== 'cgp_approved' && theirs.url !== old?.url;
 
         if (sent) {
             if (!ours && (changed || !theirs)) dropPhotos.push(slot);
         } else if (changed && ours) {
-            uploaded.push(slot);
+            if (own.sendingRevision === own.revision) uploaded.push(slot);
         } else if (changed) {
             const label = PHOTO_MODULES[module].slots.find((s) => s.key === slot)?.label ?? slot;
             conflicts.push({kind: 'photo', key: slot, label, local: 'Foto di HP ini', server: 'Foto di server'});

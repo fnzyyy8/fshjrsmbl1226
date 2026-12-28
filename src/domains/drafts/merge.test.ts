@@ -88,6 +88,11 @@ test('an interrupted first upload counts too, an unchanged server photo does not
     assert.deepEqual(same.kind === 'ok' && same.uploaded, []);
 });
 
+test('a photo replaced while the earlier one was sent is no conflict and still goes out', () => {
+    const r = mergeDraft(withValve({revision: 3, uploadedRevision: 0, sendingRevision: 2}), s('2,5', valve('new')), no);
+    assert.deepEqual(r.kind === 'ok' && r.uploaded, []);
+});
+
 test('an uploaded phone photo makes room for a newer server photo', () => {
     const r = mergeDraft(withValve({revision: 2, uploadedRevision: 2}), s('2,5', valve('new')), no);
     assert.deepEqual(r.kind === 'ok' && r.dropPhotos, ['valve']);

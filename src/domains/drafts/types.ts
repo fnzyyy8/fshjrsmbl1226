@@ -18,7 +18,10 @@ export type DraftPhoto = {
     revision: number,
     /** The revision the server has; 0 = never uploaded. */
     uploadedRevision: number,
-    /** Set before an upload starts: a photo that changed on the server meanwhile is ours. */
+    /**
+     * Revision of our last upload to this slot, set before it starts and cleared with the next base:
+     * a photo that changed on the server meanwhile is ours. A replacement keeps it.
+     */
     sendingRevision?: number,
 };
 
