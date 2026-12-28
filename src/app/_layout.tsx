@@ -88,13 +88,9 @@ function RootNavigator() {
                     <Stack.Screen name="profile-signature" options={{title: 'Tanda Tangan Saya'}}/>
                     <Stack.Screen name="work/[reff]" options={{title: 'Pelanggan'}}/>
                     <Stack.Screen name="create/[module]" options={{title: 'Tambah Data'}}/>
-                    <Stack.Screen name="edit/[module]/[id]" options={{title: 'Edit Data'}}/>
                     <Stack.Screen name="detail/[module]/[id]" options={{title: 'Detail'}}/>
                     <Stack.Screen name="sync-failed" options={{title: 'Gagal Kirim'}}/>
                     <Stack.Screen name="sync-failed/[id]" options={{title: 'Perbaiki Data'}}/>
-                    <Stack.Screen name="photos/[module]" options={{title: 'Dokumentasi'}}/>
-                    <Stack.Screen name="material/[module]" options={{title: 'Material'}}/>
-                    <Stack.Screen name="ba-step/[module]" options={{title: 'Tanda Tangan BA'}}/>
                 </Stack.Protected>
             </Stack>
             <UpdateDialog/>

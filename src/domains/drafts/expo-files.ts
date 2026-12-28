@@ -48,6 +48,20 @@ const phoneFiles: DraftFiles = {
     uri: (path) => new File(...at(path)).uri,
 };
 
+/**
+ * Folder of the older form flow, where photos waited until "Simpan Draft". Nothing reads it any more
+ * (the outbox has its own copies): it goes, so customers' photos do not stay on the phone.
+ */
+export function removeOldPickedFiles(): void {
+    if (Platform.OS === 'web') return;
+    try {
+        const dir = new Directory(Paths.document, 'picked-files');
+        if (dir.exists) dir.delete();
+    } catch {
+        // Tried again at the next start.
+    }
+}
+
 /** Web preview (development only): text in localStorage, photos stay at the URI they were picked from. */
 const webKey = (path: string) => `jars.${ROOT}/${path}`;
 const webPhotos = new Map<string, string>();

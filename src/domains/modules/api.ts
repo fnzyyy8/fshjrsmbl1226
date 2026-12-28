@@ -39,7 +39,7 @@ export async function fetchModuleDetail(module: InputModule, id: string, signal?
  * sendOrQueue() or offlineQueue.enqueue() (src/lib/offline-queue.ts) so they also work offline.
  */
 
-export {type ModuleFields, moduleFieldsFromParams} from "@/domains/modules/fields";
+export {type ModuleFields} from "@/domains/modules/fields";
 
 /** "SK 00123", the start of every outbox label of a module record. */
 export function moduleLabel(module: InputModule, reff: string): string {

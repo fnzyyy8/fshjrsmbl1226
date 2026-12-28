@@ -105,15 +105,3 @@ export type MaterialModule = keyof typeof MATERIAL_MODULES
 
 /** Form values keyed by backend column name. Kept as text so a half-typed decimal ("4.") survives. */
 export type MaterialValues = Record<string, string>
-
-/** Start every count at 0 and every length empty, so the officer has to type the length. */
-export function defaultMaterialValues(groups: MaterialGroup[]): MaterialValues {
-    const values: MaterialValues = {}
-    for (const group of groups) {
-        for (const item of group.items) {
-            // Empty, not '0': the worker types every amount, so an untouched row is caught as "Wajib diisi".
-            values[item.key] = ''
-        }
-    }
-    return values
-}
