@@ -12,6 +12,8 @@ import {VStack} from '@/components/ui/vstack';
 import {Brand} from '@/constants/brand';
 import {baKeys} from '@/domains/ba-signatures/queries';
 import type {BaStatus} from '@/domains/ba-signatures/types';
+import {customerKeys} from '@/domains/customers/queries';
+import {draftSync} from '@/domains/drafts/sync-runner';
 import {signTasks} from '@/domains/tasks/api';
 import {taskKeys, useTasks} from '@/domains/tasks/queries';
 import {notify} from '@/lib/dialog';
@@ -24,8 +26,8 @@ type Props = {
 };
 
 /**
- * Officer step of the BA page: the account that collected the customer's signature signs as
- * "Pelaksana Tugas" / "Dibuat oleh" with its saved signature (same as Tugas Anda).
+ * Officer step: signs as "Pelaksana Tugas" / "Dibuat oleh" (same as Tugas Anda). The server uses the
+ * saved signature of the account that made the data, whoever presses the button.
  */
 export function OfficerSignatureCard({reff, waiting}: Props) {
     const queryClient = useQueryClient();
@@ -49,7 +51,9 @@ export function OfficerSignatureCard({reff, waiting}: Props) {
             await Promise.all([
                 queryClient.invalidateQueries({queryKey: baKeys.customer(reff)}),
                 queryClient.invalidateQueries({queryKey: ['modules']}),
+                queryClient.invalidateQueries({queryKey: customerKeys.all}),
             ]);
+            void draftSync.prune();
             await notify('Berhasil', res.message ?? 'Dokumen berhasil ditandatangani.');
         } catch (e) {
             await notify('Gagal tanda tangan', e instanceof Error ? e.message : 'Terjadi kesalahan.');
@@ -62,6 +66,9 @@ export function OfficerSignatureCard({reff, waiting}: Props) {
         <Card className="rounded-xl border border-violet-200 bg-white p-4">
             <VStack space="sm">
                 <Heading size="sm" className="text-slate-900">Tanda Tangan Petugas</Heading>
+                <Text size="sm" className="text-slate-700">
+                    Memakai tanda tangan petugas yang membuat data, untuk:
+                </Text>
                 {waiting.map((s) => (
                     <Text key={s.ba_type} size="sm" className="text-slate-700">
                         • {s.short_label} sebagai {s.officer_function_label}
@@ -88,10 +95,15 @@ export function OfficerSignatureCard({reff, waiting}: Props) {
                         )}
                     </Button>
                 ) : null}
+                {mine.length > 0 && (
+                    <Text size="xs" className="text-slate-500">
+                        Data otomatis terkirim ke tracer setelah semua dokumennya ditandatangani.
+                    </Text>
+                )}
                 {!isPending && notMine.length > 0 && (
                     <Text size="xs" className="text-slate-500">
-                        {notMine.map((s) => s.short_label).join(', ')}: ditandatangani oleh petugas yang mengambil
-                        tanda tangan pelanggan (menu Tugas Anda di akunnya).
+                        {notMine.map((s) => s.short_label).join(', ')}: ditandatangani dari akun petugas yang bersangkutan
+                        (menu Tugas Anda).
                     </Text>
                 )}
             </VStack>

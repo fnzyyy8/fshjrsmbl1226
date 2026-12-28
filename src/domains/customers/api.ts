@@ -1,5 +1,6 @@
 import type {NewQueueItem} from "@/lib/offline-queue";
 import {ApiError, apiRequest, type Paginated} from "@/services/api";
+import {readDraftCustomer} from "@/domains/drafts/customers";
 import {findOfflineCustomer} from "@/domains/offline-customers/storage";
 import {useAuth} from "@/stores/auth";
 import type {
@@ -70,12 +71,15 @@ export async function lookupCustomer(reffId: string, signal?: AbortSignal): Prom
         );
         return res.data;
     } catch (e) {
-        // No connection (status 0): fall back to the customers this account saved on the phone.
+        // No connection (status 0): fall back to the customers this account saved on the phone, then to
+        // the ones it has a form draft of.
         // A real server answer (404, 403...) is trusted and never replaced by phone data.
         const user = useAuth.getState().user;
         if (e instanceof ApiError && e.status === 0 && user) {
             const saved = await findOfflineCustomer(user, reff);
             if (saved) return {...saved.customer, offline_saved_at: saved.saved_at};
+            const drafted = await readDraftCustomer(user.id, reff);
+            if (drafted) return drafted;
         }
         throw e;
     }

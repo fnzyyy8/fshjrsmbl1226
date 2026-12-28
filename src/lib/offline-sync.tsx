@@ -3,6 +3,10 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { useDraftStore, draftStore } from '@/domains/drafts';
+import { readyToSend } from '@/domains/drafts/dependents';
+import { draftSync, isHeld } from '@/domains/drafts/sync-runner';
+import { type FormDraft, hasUnsent } from '@/domains/drafts/types';
 import { loadBaTemplateStatus, syncBaTemplates } from '@/domains/ba-templates/storage';
 import { notify } from '@/lib/dialog';
 import { useAuth } from '@/stores/auth';
@@ -12,14 +16,20 @@ import { queryClient } from '@/lib/query-client';
 /** While items are waiting, retry this often even without a network change event. */
 const RETRY_MS = 30_000;
 
+/** Send a form draft this long after its last change, so not every keystroke goes out. */
+const DRAFT_DELAY_MS = 5_000;
+
 type OfflineSyncState = {
   /** null until the first network check. */
   isOnline: boolean | null;
   syncing: boolean;
   /** The signed-in user's items. */
   items: QueueItem[];
+  /** Outbox items and form drafts that are ready to go out. */
   pendingCount: number;
   failedCount: number;
+  /** Form drafts with changes the server does not have, also incomplete ones. */
+  unsentDrafts: number;
   syncNow: () => Promise<void>;
   retry: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -55,24 +65,37 @@ export async function ensureOnline(action: string): Promise<boolean> {
   return false;
 }
 
-/** Sends the offline outbox whenever the connection comes back. Mount inside the signed-in area. */
+const count = (drafts: Record<string, FormDraft>, test: (d: FormDraft) => boolean) =>
+  Object.values(drafts).filter(test).length;
+
+/** Sends the form drafts and the offline outbox whenever the connection comes back. Mount inside the signed-in area. */
 export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
   const userId = user?.id ?? null;
 
   const all = useSyncExternalStore(offlineQueue.subscribe, offlineQueue.snapshot, offlineQueue.snapshot);
-  const syncing = useSyncExternalStore(offlineQueue.subscribe, offlineQueue.isSyncing, offlineQueue.isSyncing);
+  const queueSyncing = useSyncExternalStore(offlineQueue.subscribe, offlineQueue.isSyncing, offlineQueue.isSyncing);
+  const draftsSyncing = useSyncExternalStore(draftSync.subscribe, draftSync.isRunning, draftSync.isRunning);
+  const syncing = queueSyncing || draftsSyncing;
   const items = useMemo(() => all.filter((i) => i.userId === userId), [all, userId]);
-  const pendingCount = items.filter((i) => i.status === 'pending').length;
-  const failedCount = items.length - pendingCount;
+  const draftsLoaded = useDraftStore((s) => s.userId === userId);
+  const readyDrafts = useDraftStore((s) => (s.userId === userId ? count(s.drafts, readyToSend) : 0));
+  const unsentDrafts = useDraftStore((s) => (s.userId === userId ? count(s.drafts, hasUnsent) : 0));
+  const pendingItems = items.filter((i) => i.status === 'pending').length;
+  const failedCount = items.length - pendingItems;
+  const pendingCount = pendingItems + readyDrafts;
 
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
 
   const syncNow = useCallback(async () => {
     if (!token || userId === null) return;
-    const result = await offlineQueue.flush(() => useAuth.getState().token, userId);
+    // Data first, then the signatures on it.
+    const drafts = await draftSync.run();
+    const result = await offlineQueue.flush(() => useAuth.getState().token, userId, isHeld);
     // Data reached the server: reload cached lists (projects, customers, ...).
     if (result.sent > 0) await queryClient.invalidateQueries();
+    // The last signature hands the record in: its draft is no longer needed here.
+    if (result.sent > 0 || drafts.includes('sent')) await draftSync.prune();
     // The server refused something saved offline: open "Gagal Kirim" so it gets fixed.
     if (result.failed > 0) {
       router.push('/sync-failed');
@@ -94,8 +117,28 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (isOnline && pendingCount > 0) syncNow();
-  }, [isOnline, pendingCount, syncNow]);
+    if (isOnline && pendingItems > 0) syncNow();
+  }, [isOnline, pendingItems, syncNow]);
+
+  // Back online or just started: drafts go out, and what happened to the sent ones is read.
+  useEffect(() => {
+    if (isOnline && draftsLoaded) syncNow().then(() => draftSync.prune());
+  }, [isOnline, draftsLoaded, syncNow]);
+
+  // While the worker types: once, a moment after the last change.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = draftStore.subscribe((now, before) => {
+      const changed = Object.entries(now.drafts).some(([key, d]) => d.revision > (before.drafts[key]?.revision ?? 0));
+      if (!changed || now.userId !== before.userId) return;
+      clearTimeout(timer);
+      timer = setTimeout(syncNow, DRAFT_DELAY_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [syncNow]);
 
   // BA templates for the offline preview: what is on the phone, then the server's latest when online.
   useEffect(() => {
@@ -126,11 +169,12 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       items,
       pendingCount,
       failedCount,
+      unsentDrafts,
       syncNow,
       retry: offlineQueue.retry,
       remove: offlineQueue.remove,
     }),
-    [isOnline, syncing, items, pendingCount, failedCount, syncNow],
+    [isOnline, syncing, items, pendingCount, failedCount, unsentDrafts, syncNow],
   );
 
   return <OfflineSyncContext.Provider value={value}>{children}</OfflineSyncContext.Provider>;

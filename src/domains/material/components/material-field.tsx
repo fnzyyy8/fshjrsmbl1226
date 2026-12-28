@@ -5,42 +5,25 @@ import {Input, InputField} from "@/components/ui/input";
 import {Text} from "@/components/ui/text";
 import {VStack} from "@/components/ui/vstack";
 import type {MaterialItem, MaterialValues} from "@/domains/material/items";
+import {checkMaterial} from "@/domains/material/rules";
 
 type Props = {
     control: Control<MaterialValues>,
     item: MaterialItem,
     /** Keyboard "next" key: focus the following row. Not given on the last row (shows "done"). */
     onNext?: () => void,
-}
-
-/** A plain decimal such as "4" or "4.5". The comma from an Indonesian keyboard is turned into a dot on input. */
-function isDecimal(text: string) {
-    return /^\d+(\.\d+)?$/.test(text)
+    /** Called after the field loses focus, e.g. to save it. */
+    onLeave?: () => void,
 }
 
 /** One material row: label on the left, a number box on the right (whole numbers for pcs, decimals for m). */
-export function MaterialField({control, item, onNext}: Props) {
+export function MaterialField({control, item, onNext, onLeave}: Props) {
     const isLength = item.unit === 'm'
-    const min = item.min ?? 0
-    const max = item.max ?? 100
     return (
         <Controller
             control={control}
             name={item.key}
-            rules={{
-                // Same rules as SkData / SrData::getMaterialValidationRules().
-                validate: (v) => {
-                    const text = (v ?? '').trim()
-                    if (text === '') return item.optional || 'Wajib diisi'
-                    if (isLength ? !isDecimal(text) : !/^\d+$/.test(text)) {
-                        return isLength ? 'Angka tidak valid, contoh 4.5' : 'Isi angka bulat, contoh 2'
-                    }
-                    const n = Number(text)
-                    if (n < min) return `Minimal ${min}`
-                    if (n > max) return `Maksimal ${max}`
-                    return true
-                },
-            }}
+            rules={{validate: (v) => checkMaterial(item, v)}}
             render={({field: {onChange, onBlur, value, ref}, fieldState: {error}}) => (
                 <VStack className="border-b border-slate-100 px-3 py-2">
                     <HStack className="items-center" space="sm">
@@ -62,7 +45,10 @@ export function MaterialField({control, item, onNext}: Props) {
                                 // "next" keeps the keyboard open while the focus moves on.
                                 submitBehavior={onNext ? 'submit' : 'blurAndSubmit'}
                                 onSubmitEditing={onNext}
-                                value={value ?? ''} onBlur={onBlur}
+                                value={value ?? ''} onBlur={() => {
+                                    onBlur()
+                                    onLeave?.()
+                                }}
                                 onChangeText={(t) => onChange(isLength ? t.replace(',', '.') : t)}/>
                         </Input>
                         <Text size="sm" className="w-7 text-slate-500">{item.unit}</Text>

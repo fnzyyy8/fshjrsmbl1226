@@ -3,6 +3,7 @@ import {PDFDocument, type PDFFont, rgb, StandardFonts} from 'pdf-lib';
 
 import {readBaData} from '@/domains/ba-signatures/api';
 import {formatBaValue} from '@/domains/ba-signatures/format';
+import {MODULE_TABLES} from '@/domains/ba-signatures/run';
 import {findBaTemplate} from '@/domains/ba-templates/storage';
 import type {QueueItem} from '@/lib/offline-queue';
 
@@ -19,9 +20,6 @@ const MIN_SIZE = 6;
 
 /** A value longer than this many lines is shrunk first. */
 const MAX_LINES = 3;
-
-/** Module paths of the outbox and the table their fields belong to. */
-const MODULE_TABLES: Record<string, string> = {sk: 'sk_data', sr: 'sr_data', 'gas-in': 'gas_in_data'};
 
 /**
  * SK / SR / Gas In data of the customer still waiting in the outbox (POST /sk, PUT /sk/{id}, ...),
@@ -77,7 +75,7 @@ export async function buildBaPreview(args: {
     userId: number,
     reff: string,
     baType: string,
-    /** pendingModuleValues(): newer than the saved values. */
+    /** pendingModuleValues() and draftBaValues(): newer than the saved values. */
     pending: Record<string, string>,
 }): Promise<string | null> {
     const data = await readBaData(args.reff);

@@ -5,6 +5,7 @@ import {ScrollView, View} from "react-native";
 import {Button, ButtonText} from "@/components/ui/button";
 import {Text} from "@/components/ui/text";
 import {VStack} from "@/components/ui/vstack";
+import {draftSync, isHeld} from "@/domains/drafts/sync-runner";
 import {fixTargetOf, waitingOn} from "@/domains/sync-failed/fix";
 import {confirmDialog} from "@/lib/dialog";
 import {offlineQueue, useQueueItems} from "@/lib/offline-queue";
@@ -24,7 +25,9 @@ export default function SyncFailedScreen() {
     async function retry(id: string) {
         await offlineQueue.retry(id);
         const token = useAuth.getState().token;
-        if (user && token) await offlineQueue.flush(() => useAuth.getState().token, user.id);
+        // A signature goes only after its form was compared with the server.
+        if (user && token) await draftSync.run();
+        if (user && token) await offlineQueue.flush(() => useAuth.getState().token, user.id, isHeld);
     }
 
     async function remove(id: string, waiting: number) {

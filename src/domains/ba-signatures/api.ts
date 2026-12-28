@@ -22,6 +22,8 @@ export type BaSignatureValues = {
     signedAt: string;
     /** The customer read the offline preview, not the official BA: recorded on the server. */
     onPreview?: boolean;
+    /** draftKey() of the form the document shows: the signature waits until that form is sent. */
+    dependsOn?: string;
 };
 
 /** POST /signatures/{reff}/{baType}: send with sendOrQueue(), so it waits on the phone without signal. */
@@ -38,6 +40,7 @@ export function signBaRequest(values: BaSignatureValues): NewQueueItem {
             ...(values.onPreview ? {signed_on_preview: '1'} : {}),
         },
         files: [],
+        ...(values.dependsOn ? {dependsOn: values.dependsOn} : {}),
     };
 }
 

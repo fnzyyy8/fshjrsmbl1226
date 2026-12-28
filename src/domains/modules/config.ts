@@ -62,7 +62,7 @@ const PNEUMATIC_FIELDS: ExtraField[] = [
 
 /**
  * Input modules that have a form in the app. The key is the API slug (POST /sk, /sr, /gas-in),
- * also used in the app routes: /create/sk, /material/sk, /photos/sk.
+ * also used in the app routes: /create/sk, /work/{reff}?tab=sk.
  */
 export const INPUT_MODULES = {
     sk: {
@@ -116,15 +116,4 @@ export type InputModule = keyof typeof INPUT_MODULES
 export function inputModuleOf(userModuleKey: string): InputModule | null {
     const slug = userModuleKey.replace('_', '-')
     return slug in INPUT_MODULES ? slug as InputModule : null
-}
-
-/** Values of the first step: customer, date and notes. The date goes out under the module's dateField. */
-export type ModuleFormValues = {
-    reff_id_pelanggan: string;
-    tanggal: string;
-    notes: string;
-    /** The module's extraFields, by backend column name. */
-    extra: Record<string, string>;
-    /** SK / SR: aplikasi | gambar | scan (domains/modules/isometric.ts). */
-    isometric_source?: string;
 }

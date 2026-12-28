@@ -16,58 +16,95 @@ import {VStack} from '@/components/ui/vstack';
 import {Brand} from '@/constants/brand';
 import {cachedBaPdf, downloadBaPdf, saveBaData, signBaRequest} from '@/domains/ba-signatures/api';
 import {buildBaPreview, pendingModuleValues} from '@/domains/ba-signatures/preview';
+import {draftBaValues, nextDocument} from '@/domains/ba-signatures/run';
 import {baKeys, useBaStatuses} from '@/domains/ba-signatures/queries';
 import {customerKeys} from '@/domains/customers/queries';
+import {draftStore, useDraftStore} from '@/domains/drafts';
+import {draftSync} from '@/domains/drafts/sync-runner';
+import {draftKey, type FormDraft, hasUnsent} from '@/domains/drafts/types';
+import type {InputModule} from '@/domains/modules/config';
 import {findOfflineCustomer} from '@/domains/offline-customers/storage';
+import {taskKeys} from '@/domains/tasks/queries';
 import {notify} from '@/lib/dialog';
-import {sendOrQueue, useQueueItems} from '@/lib/offline-queue';
+import {offlineQueue, sendOrQueue, useQueueItems} from '@/lib/offline-queue';
 import {useIsOnline} from '@/lib/offline-sync';
 import {useScreenPadding} from '@/lib/use-screen-padding';
+import {ApiError} from '@/services/api';
 import {useAuth} from '@/stores/auth';
 
 const PAD_HEIGHT = 220;
 
+type Params = {
+    reff: string, baType: string,
+    /** The BA types of this run, comma separated; without it only this document is signed. */
+    run?: string,
+    /** Who signed the document before this one. */
+    signer?: string,
+};
+
+/** The saved PDF was made before this form last reached the server. */
+function olderThan(pdf: File, draft: FormDraft): boolean {
+    const made = pdf.info().modificationTime;
+    return !!draft.syncedAt && !!made && made < Date.parse(draft.syncedAt);
+}
+
+/** Every document starts from the beginning: read, confirmed and signed on its own. */
+export default function BaSignScreen() {
+    const {reff = '', baType = '', run, signer} = useLocalSearchParams<Params>();
+    return <SignDocument key={`${reff}/${baType}`} reff={reff} baType={baType} run={run ? run.split(',') : []} signer={signer}/>;
+}
+
 /**
- * Route: /signatures/{reff}/{baType}. Same two steps as the web modal: 1) the customer reads the BA,
+ * Route: /signatures/{reff}/{baType}?run=ba_sk,ba_sr&signer=Budi. Same two steps as the web modal: 1) the customer reads the BA,
  * 2) signs. Works without signal: the PDF comes from the phone and the signature waits in the outbox.
  *
  * Which document the customer reads: online, the server's (official) PDF. Offline, the PDF saved on
- * the phone while its data is still current; when SK / SR / Gas In data of the customer waits in the
- * outbox, or no PDF was saved, a preview made on the phone from the template (signed_on_preview).
+ * the phone while its data is still current; when SK / SR / Gas In data of the customer waits on the
+ * phone, or no PDF was saved, a preview made on the phone from the template (signed_on_preview).
  */
-export default function BaSignScreen() {
-    const {reff = '', baType = ''} = useLocalSearchParams<{ reff: string, baType: string }>();
+function SignDocument({reff, baType, run, signer}: { reff: string, baType: string, run: string[], signer?: string }) {
     const {token, user} = useAuth();
     // Root-stack page: outside <OfflineSyncProvider>.
     const isOnline = useIsOnline();
     const screenPadding = useScreenPadding();
     const queryClient = useQueryClient();
-    const {data} = useBaStatuses(reff);
+    const {data, isError} = useBaStatuses(reff);
     const status = data?.signatures[baType];
     const label = status?.short_label ?? baType.toUpperCase();
+    // Which form it belongs to must be known before the document is downloaded.
+    const known = !!status || isError;
+    const next = nextDocument(run, baType);
+    const nextLabel = next && (data?.signatures[next]?.short_label ?? next.toUpperCase());
+
+    // The form this document shows, when it is on the phone.
+    const formKey = user && status
+        ? draftKey({userId: user.id, reff, module: status.module.replace('_', '-') as InputModule}) : null;
+    const draft = useDraftStore((s) => formKey ? s.drafts[formKey] : undefined);
 
     const [step, setStep] = useState<1 | 2>(1);
     const [pdf, setPdf] = useState<File | null>(() => cachedBaPdf(reff, baType));
     // Bumped when a newer PDF replaces the saved one (same file path): its pages are rendered again.
     const [pdfVersion, setPdfVersion] = useState(0);
+    // Connected, but the server does not answer: go on as without signal.
+    const [unreachable, setUnreachable] = useState(false);
     // The online download finished (or failed); until then a spinner shows while online.
     const [downloaded, setDownloaded] = useState(false);
     const [pdfError, setPdfError] = useState<string | null>(null);
 
     // Module data of this customer not sent yet: the saved PDF is older than it.
     const queue = useQueueItems();
-    const pending = useMemo(
-        () => pendingModuleValues(queue.filter((i) => i.userId === user?.id), reff),
-        [queue, user?.id, reff],
-    );
+    const pending = useMemo(() => ({
+        ...pendingModuleValues(queue.filter((i) => i.userId === user?.id), reff),
+        ...(draft && (hasUnsent(draft) || (pdf && olderThan(pdf, draft))) ? draftBaValues([draft], reff) : {}),
+    }), [queue, user?.id, reff, draft, pdf]);
     const pendingKey = JSON.stringify(pending);
-    const usePreview = isOnline === false && (!pdf || pendingKey !== '{}');
+    const usePreview = (isOnline === false || unreachable) && (!pdf || pendingKey !== '{}');
     // URI of the preview made on the phone; 'none' when it cannot be made (no template / values).
     const [preview, setPreview] = useState<string | null>(null);
 
     // null until edited: the customer's name is the default (anyone may sign for them).
     const [editedName, setSignerName] = useState<string | null>(null);
-    const signerName = editedName ?? data?.customer.nama_pelanggan ?? '';
+    const signerName = editedName ?? signer ?? data?.customer.nama_pelanggan ?? '';
     const [strokes, setStrokes] = useState<Stroke[]>([]);
     const [padWidth, setPadWidth] = useState(0);
     const [drawing, setDrawing] = useState(false);
@@ -88,20 +125,43 @@ export default function BaSignScreen() {
 
     // Online: always fetch the latest PDF (kept for offline use when the customer is saved offline).
     useEffect(() => {
-        if (!isOnline || !token || savedOffline === null) return;
+        if (!isOnline || !token || savedOffline === null || !known) return;
         let cancelled = false;
         // Fresh values for a later offline preview too.
         if (savedOffline) saveBaData(reff).catch(() => undefined);
-        downloadBaPdf(reff, baType, token, savedOffline)
+        const waiting = () => {
+            const form = formKey ? draftStore.getState().drafts[formKey] : undefined;
+            return !!form && hasUnsent(form);
+        };
+        /** The server makes the document from its own data: the form on the phone goes first. */
+        async function download(authToken: string, keep: boolean): Promise<File> {
+            if (formKey && waiting()) {
+                const [outcome] = await draftSync.run({key: formKey});
+                if (outcome === 'offline') throw new ApiError('Server tidak bisa dihubungi.', 0);
+                if (waiting()) {
+                    // An older copy must not be signed in its place.
+                    if (!cancelled) setPdf(null);
+                    throw new Error('Data terbaru belum terkirim ke server. Periksa formnya dulu.');
+                }
+            }
+            return downloadBaPdf(reff, baType, authToken, keep);
+        }
+        download(token, savedOffline)
             .then((file) => {
                 if (!cancelled) {
                     setPdf(file);
                     setPdfVersion((v) => v + 1);
                     setPdfError(null);
+                    setUnreachable(false);
                 }
             })
             .catch((e) => {
-                if (!cancelled) setPdfError(e instanceof Error ? e.message : 'Dokumen gagal diunduh.');
+                if (cancelled) return;
+                // No answer, or the server is down: go on as without signal. Any other refusal is about
+                // this document, so an older copy must not be signed in its place.
+                if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) setUnreachable(true);
+                else setPdf(null);
+                setPdfError(e instanceof Error ? e.message : 'Dokumen gagal diunduh.');
             })
             .finally(() => {
                 if (!cancelled) setDownloaded(true);
@@ -109,7 +169,7 @@ export default function BaSignScreen() {
         return () => {
             cancelled = true;
         };
-    }, [isOnline, token, reff, baType, savedOffline]);
+    }, [isOnline, token, reff, baType, savedOffline, formKey, known]);
 
     // Offline and the saved PDF is missing or older than the data on the phone: make the preview.
     useEffect(() => {
@@ -128,9 +188,28 @@ export default function BaSignScreen() {
     // A different document must be confirmed again.
     const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
     const previewUri = usePreview && preview && preview !== 'none' ? preview : null;
+    // Online the saved copy is not offered while the latest one is on its way.
+    const savedUri = isOnline === false || unreachable || downloaded ? pdf?.uri ?? null : null;
     // The document the customer reads; signing stays locked without one.
-    const docUri = usePreview ? previewUri : pdf?.uri ?? null;
-    const confirmed = !!docUri && confirmedFor === docUri;
+    const docUri = usePreview ? previewUri : savedUri;
+    // A newer PDF has the same path, so its version counts too.
+    const docId = docUri && `${docUri}#${pdfVersion}`;
+    const confirmed = !!docId && confirmedFor === docId;
+
+    /** A document confirmed again gets a new signature: the old one was made for another version. */
+    function toggleConfirmed() {
+        setConfirmedFor(confirmed ? null : docId);
+        setStep(1);
+        setStrokes([]);
+    }
+
+    function goOn(signedBy?: string) {
+        if (!next) return router.back();
+        router.replace({
+            pathname: '/signatures/[reff]/[baType]',
+            params: {reff, baType: next, run: run.join(','), ...(signedBy ? {signer: signedBy} : {})},
+        });
+    }
 
     async function openPdf() {
         try {
@@ -154,21 +233,32 @@ export default function BaSignScreen() {
 
         setSaving(true);
         try {
-            const result = await sendOrQueue(token, user.id, signBaRequest({
+            const form = formKey ? draftStore.getState().drafts[formKey] : undefined;
+            const request = signBaRequest({
                 reff, baType, shortLabel: label,
                 signerName: signerName.trim(),
                 signature: signatureSvgDataUrl(strokes, padWidth, PAD_HEIGHT),
                 signedAt: new Date().toISOString(),
                 onPreview: !!previewUri,
-            }));
-            if (result.queued) {
-                await notify('Tersimpan di HP', 'Tidak ada sinyal. Tanda tangan dikirim otomatis saat online.');
-            } else {
-                await queryClient.invalidateQueries({queryKey: baKeys.customer(reff)});
-                await queryClient.invalidateQueries({queryKey: customerKeys.detail(reff)});
-                await notify('Berhasil', `Tanda tangan ${label} berhasil disimpan.`);
+                dependsOn: form && formKey ? formKey : undefined,
+            });
+            // What the customer read is still on the phone: the signature follows its data.
+            const queued = form && hasUnsent(form) ? !!(await offlineQueue.enqueue(user.id, request))
+                : (await sendOrQueue(token, user.id, request)).queued;
+            const refresh = queued ? null : Promise.all([
+                queryClient.invalidateQueries({queryKey: baKeys.customer(reff)}),
+                queryClient.invalidateQueries({queryKey: customerKeys.detail(reff)}),
+                queryClient.invalidateQueries({queryKey: ['modules']}),
+                queryClient.invalidateQueries({queryKey: taskKeys.all}),
+            ]);
+            // In a run the next document opens at once; the TTD tab shows the result at the end.
+            if (!next) await refresh;
+            if (run.length === 0) {
+                await (queued
+                    ? notify('Tersimpan di HP', 'Tidak ada sinyal. Tanda tangan dikirim otomatis saat online.')
+                    : notify('Berhasil', `Tanda tangan ${label} berhasil disimpan.`));
             }
-            router.back();
+            goOn(signerName.trim());
         } catch (e) {
             await notify('Gagal menyimpan', e instanceof Error ? e.message : 'Terjadi kesalahan.');
         } finally {
@@ -183,14 +273,20 @@ export default function BaSignScreen() {
             <Stack.Screen options={{title: `Tanda Tangan ${label}`}}/>
             <VStack space="lg">
                 <Card className="rounded-xl border border-slate-200 bg-white p-4">
+                    {run.length > 1 && (
+                        <Text size="sm" className="font-semibold text-sky-800">
+                            Dokumen {run.indexOf(baType) + 1} dari {run.length}
+                        </Text>
+                    )}
                     <Text bold className="text-slate-900">{status?.label ?? label}</Text>
                     <Text size="sm" className="text-slate-500">
                         {reff}{data?.customer.nama_pelanggan ? ` · ${data.customer.nama_pelanggan}` : ''}
                     </Text>
                     <HStack space="sm" className="mt-3">
                         {(['Baca Dokumen', 'Tanda Tangan'] as const).map((text, i) => {
-                            const active = step === i + 1;
-                            const done = step > i + 1;
+                            const shown = confirmed ? step : 1;
+                            const active = shown === i + 1;
+                            const done = shown > i + 1;
                             return (
                                 <Text key={text} size="xs"
                                       className={`overflow-hidden rounded-full px-3 py-1 font-semibold ${active ? 'bg-sky-600 text-white' : done ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
@@ -201,7 +297,7 @@ export default function BaSignScreen() {
                     </HStack>
                 </Card>
 
-                {step === 1 ? (
+                {step === 1 || !confirmed ? (
                     <Card className="rounded-xl border border-slate-200 bg-white p-4">
                         <VStack space="md">
                             {loadingPdf && !docUri && (
@@ -238,11 +334,18 @@ export default function BaSignScreen() {
                                     <ButtonText className="text-slate-700">Perbesar di Aplikasi PDF</ButtonText>
                                 </Button>
                             )}
+                            {!docUri && !loadingPdf && run.length > 0 && (
+                                <Button variant="outline" className="h-12 rounded-xl" onPress={() => goOn(signer)}>
+                                    <ButtonText className="text-slate-700">
+                                        {nextLabel ? `Lewati dulu, ke ${nextLabel}` : 'Lewati dulu'}
+                                    </ButtonText>
+                                </Button>
+                            )}
                             {!isOnline && docUri && !previewUri && (
                                 <Text size="xs" className="text-slate-500">Offline: dokumen dari salinan di HP.</Text>
                             )}
 
-                            <Pressable onPress={() => setConfirmedFor(confirmed ? null : docUri)} accessibilityRole="checkbox"
+                            <Pressable onPress={toggleConfirmed} accessibilityRole="checkbox"
                                        disabled={!docUri}
                                        accessibilityState={{checked: confirmed, disabled: !docUri}}
                                        className="flex-row items-start gap-3 rounded-lg bg-slate-50 p-3">
@@ -282,16 +385,17 @@ export default function BaSignScreen() {
                                               onWidth={setPadWidth} height={PAD_HEIGHT}/>
                             </VStack>
 
-                            <HStack space="md">
-                                <Button variant="outline" className="flex-1 rounded-xl" isDisabled={saving}
-                                        onPress={() => setStep(1)}>
-                                    <ButtonText className="text-slate-700">Kembali</ButtonText>
-                                </Button>
-                                <Button className="h-11 flex-1 rounded-xl" style={{backgroundColor: Brand.green}}
+                            <VStack space="md">
+                                <Button className="h-12 rounded-xl" style={{backgroundColor: Brand.green}}
                                         isDisabled={saving || !hasInk(strokes)} onPress={save}>
-                                    {saving ? <ButtonSpinner color="#fff"/> : <ButtonText>Simpan</ButtonText>}
+                                    {saving ? <ButtonSpinner color="#fff"/>
+                                        : <ButtonText>{nextLabel ? `Simpan, lanjut ${nextLabel}` : 'Simpan'}</ButtonText>}
                                 </Button>
-                            </HStack>
+                                <Button variant="outline" className="h-12 rounded-xl" isDisabled={saving}
+                                        onPress={() => setStep(1)}>
+                                    <ButtonText className="text-slate-700">Kembali ke dokumen</ButtonText>
+                                </Button>
+                            </VStack>
                             {!isOnline && (
                                 <Text size="xs" className="text-center text-slate-500">
                                     Offline: tanda tangan disimpan di HP dan dikirim otomatis saat online.

@@ -1,6 +1,7 @@
 import type {NewQueueItem} from "@/lib/offline-queue";
 import {apiRequest, type Paginated} from "@/services/api";
-import {type ExtraField, extraToApi, INPUT_MODULES, type InputModule} from "@/domains/modules/config";
+import {INPUT_MODULES, type InputModule} from "@/domains/modules/config";
+import type {ModuleFields} from "@/domains/modules/fields";
 import type {ModuleDetail, ModuleListItem, ModuleListKey, ModuleStatusFilter} from "@/domains/modules/types";
 import {MODULE_LISTS} from "@/domains/modules/types";
 
@@ -38,41 +39,7 @@ export async function fetchModuleDetail(module: InputModule, id: string, signal?
  * sendOrQueue() or offlineQueue.enqueue() (src/lib/offline-queue.ts) so they also work offline.
  */
 
-/** Header as the store / update endpoints validate it (date, notes, extras, materials). '' = empty. */
-export type ModuleFields = Record<string, string>;
-
-/**
- * The fields the earlier steps passed on in the route params (tanggal, notes, extras by column
- * name, materials as JSON), in the shape the store / update endpoints expect.
- */
-export function moduleFieldsFromParams(
-    module: InputModule,
-    params: Record<string, string | string[] | undefined>,
-): ModuleFields {
-    const input = INPUT_MODULES[module];
-    const text = (key: string) => {
-        const value = params[key];
-        return (Array.isArray(value) ? value[0] : value) ?? '';
-    };
-
-    // Every value as text: '' reaches Laravel as null (ConvertEmptyStringsToNull).
-    const fields: ModuleFields = {
-        reff_id_pelanggan: text('reff'),
-        [input.dateField]: text('tanggal'),
-        notes: text('notes'),
-    };
-    for (const field of input.extraFields as ExtraField[]) {
-        fields[field.key] = extraToApi(field, text(field.key));
-    }
-    // SK / SR: sent only when picked, so an empty value never clears the saved source.
-    if (input.isometric && text('isometric_source')) fields.isometric_source = text('isometric_source');
-    // SK / SR: time of the pneumatic "start" photo, sent only when one was taken (never cleared).
-    if (input.isometric && text('pneumatic_start_at')) fields.pneumatic_start_at = text('pneumatic_start_at');
-    const materials = text('materials');
-    Object.assign(fields, materials ? JSON.parse(materials) as ModuleFields : {});
-
-    return fields;
-}
+export {type ModuleFields} from "@/domains/modules/fields";
 
 /** "SK 00123", the start of every outbox label of a module record. */
 export function moduleLabel(module: InputModule, reff: string): string {

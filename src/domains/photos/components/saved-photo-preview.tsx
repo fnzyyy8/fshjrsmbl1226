@@ -9,7 +9,7 @@ import {VStack} from "@/components/ui/vstack";
 import {pdfThumbnail} from "@/domains/photos/pdf-thumbnail";
 import {API_BASE_URL} from "@/services/api";
 
-type SavedPhoto = { url: string | null, status: string | null, rejection_reason: string | null }
+type SavedPhoto = { url: string | null, status: string | null, rejection_reason?: string | null }
 
 /**
  * The server sends a full URL or a path under /storage. A local server (development) builds its
@@ -38,9 +38,9 @@ async function savedPdfThumbnail(url: string): Promise<string | null> {
 
 /**
  * A photo or PDF already uploaded for this slot, shown when an existing record is edited.
- * Kamera / Upload still replaces it.
+ * Kamera / Upload still replaces it. `imageOnly`: the page shows the status itself.
  */
-export function SavedPhotoPreview({photo}: { photo: SavedPhoto }) {
+export function SavedPhotoPreview({photo, imageOnly}: { photo: SavedPhoto, imageOnly?: boolean }) {
     const url = photo.url ? absoluteUrl(photo.url) : null
     const isPdf = !!url && /\.pdf$/i.test(url.split('?')[0])
 
@@ -75,11 +75,11 @@ export function SavedPhotoPreview({photo}: { photo: SavedPhoto }) {
                     <Text className="text-xs text-slate-500" numberOfLines={1}>{fileName(url)}</Text>
                 </HStack>
             ))}
-            <HStack space="sm" className="items-center">
+            {!imageOnly && <HStack space="sm" className="items-center">
                 <FontAwesome6 name="circle-check" size={14} color="#15803d"/>
                 <Text className="text-sm text-green-800">Sudah diunggah · {photo.status ?? '-'}</Text>
-            </HStack>
-            {!!photo.rejection_reason && (
+            </HStack>}
+            {!imageOnly && !!photo.rejection_reason && (
                 <Text className="text-xs text-red-600">Ditolak: {photo.rejection_reason}</Text>
             )}
         </VStack>

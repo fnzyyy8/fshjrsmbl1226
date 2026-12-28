@@ -94,7 +94,9 @@ function schedulePersist(): void {
     persistTimer = setTimeout(() => {
         if (activeCacheUserId !== userId) return;
         const state = dehydrate(queryClient, {
-            shouldDehydrateQuery: (q) => q.state.status === 'success',
+            // The form's customer data may come from secureStorage: it is not written to this plain file.
+            shouldDehydrateQuery: (q) => q.state.status === 'success'
+                && !(q.queryKey[0] === 'customers' && q.queryKey[1] === 'lookup'),
         });
         void writeCacheFile({userId, savedAt: Date.now(), state});
     }, CACHE_WRITE_DEBOUNCE_MS);

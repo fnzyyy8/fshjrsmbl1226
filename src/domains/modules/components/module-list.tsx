@@ -79,11 +79,9 @@ Data ${name} terhapus dan tidak bisa dikembalikan. Foto/dokumennya harus sudah d
         if (can.editModule(user, module, selected.module_status)) {
             actions.push({
                 label: `Edit ${name}`, tone: 'amber',
-                onPress: async () => {
-                    if (await ensureOnline(`Edit ${name}`)) {
-                        router.push({pathname: '/edit/[module]/[id]', params: {module: createSlug, id: String(selected.id)}});
-                    }
-                },
+                onPress: () => router.push({
+                    pathname: '/work/[reff]', params: {reff: selected.reff_id_pelanggan, tab: createSlug},
+                }),
             });
         }
         if (canDelete) actions.push({label: `Hapus ${name}`, tone: 'red', onPress: () => remove(selected)});

@@ -13,6 +13,7 @@ import {AppLoading} from '@/components/app-loading';
 import {AppProviders} from '@/components/app-providers';
 import {UpdateDialog} from '@/components/dialog/update-dialog';
 import {Brand} from '@/constants/brand';
+import {useLoadDrafts} from '@/domains/drafts/use-load-drafts';
 import {useForceUpdate} from '@/lib/use-force-update';
 import {useAuth} from '@/stores/auth';
 import '../../global.css'
@@ -37,6 +38,7 @@ function RootNavigator() {
     const {isLoading, user} = useAuth();
     const [minTimePassed, setMinTimePassed] = useState(false);
     const update = useForceUpdate();
+    useLoadDrafts();
 
     // Check the token saved on the device once, on app start.
     useEffect(() => {
@@ -84,14 +86,11 @@ function RootNavigator() {
                     <Stack.Screen name="customers/edit/[reff]" options={{title: 'Edit Pelanggan'}}/>
                     <Stack.Screen name="signatures/[reff]/[baType]" options={{title: 'Tanda Tangan BA'}}/>
                     <Stack.Screen name="profile-signature" options={{title: 'Tanda Tangan Saya'}}/>
+                    <Stack.Screen name="work/[reff]" options={{title: 'Pelanggan'}}/>
                     <Stack.Screen name="create/[module]" options={{title: 'Tambah Data'}}/>
-                    <Stack.Screen name="edit/[module]/[id]" options={{title: 'Edit Data'}}/>
                     <Stack.Screen name="detail/[module]/[id]" options={{title: 'Detail'}}/>
                     <Stack.Screen name="sync-failed" options={{title: 'Gagal Kirim'}}/>
                     <Stack.Screen name="sync-failed/[id]" options={{title: 'Perbaiki Data'}}/>
-                    <Stack.Screen name="photos/[module]" options={{title: 'Dokumentasi'}}/>
-                    <Stack.Screen name="material/[module]" options={{title: 'Material'}}/>
-                    <Stack.Screen name="ba-step/[module]" options={{title: 'Tanda Tangan BA'}}/>
                 </Stack.Protected>
             </Stack>
             <UpdateDialog/>

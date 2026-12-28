@@ -6,7 +6,7 @@ cara menambah fitur, cara build APK, dan solusi masalah yang sudah pernah terjad
 
 > Ringkas: aplikasi ini adalah **Expo (React Native) + Expo Router + TypeScript**.
 > Semua data berasal dari **API Laravel di repo `aergas`** (`/api/v1`, token Sanctum).
-> Aplikasi tidak punya database sendiri; yang disimpan di HP hanya token login dan antrean data offline.
+> Aplikasi tidak punya database sendiri; yang disimpan di HP hanya token login, draft form, dan antrean data offline.
 
 ---
 
@@ -197,6 +197,9 @@ jars-mobile/
     ├── app/                  # SETIAP FILE = SATU HALAMAN (Expo Router)
     │   ├── _layout.tsx               # Root: cek sesi (useAuth.restore), loading screen, penjaga login
     │   ├── login.tsx                 # Halaman login
+    │   ├── work/[reff].tsx           # Kerja satu pelanggan: tab SK, SR, Gas In, TTD
+    │   ├── create/[module].tsx       # Cari Reff ID, lalu buka /work/[reff]
+    │   ├── signatures/[reff]/[baType].tsx  # Baca + tanda tangan satu BA (bisa berurutan)
     │   ├── module/[key].tsx          # Form modul (placeholder, layar penuh tanpa sidebar)
     │   └── (app)/                    # Grup halaman setelah login (punya sidebar)
     │       ├── _layout.tsx           # Drawer + OfflineSyncProvider + OfflineBanner + BroadcastPopup
@@ -357,9 +360,26 @@ const space = getStorageInfo();           // { freeBytes, totalBytes, low }
 - Izin penyimpanan berbeda per versi Android (7–9: baca+tulis, 10–12: baca, 13+: foto). Sudah diurus di sana.
 - Teks penjelasan izin (yang muncul di dialog sistem) diatur di `app.json` → `plugins`.
 
-### 7.4 `offline-queue.ts` + `offline-sync.tsx` — kerja tanpa sinyal
+### 7.4 Draft form SK / SR / Gas In (`src/domains/drafts/`, `src/domains/work/`)
 
-Untuk setiap **kirim data** (form, foto), gunakan `sendOrQueue`:
+Semua form satu pelanggan ada di `/work/{reff}?tab=sk|sr|gas-in|ttd&step=data|material|photos`.
+
+- **Simpan otomatis**: setiap isian dan foto langsung masuk draft di HP (`drafts/store.ts`, folder privat
+  `form-drafts/`), online maupun offline. Nama, telepon, dan alamat pelanggan hanya di `secureStorage`.
+- **Kirim otomatis** (`drafts/sync.ts`, `sync-runner.ts`): data dikirim setelah Data dan Material lengkap, lalu
+  fotonya. Data yang sudah di tracer atau ditolak hanya dikirim lewat tombol "Kirim perbaikan".
+- **Data berbeda**: bila server dan HP sama-sama berubah, pekerja memilih. Tidak ada yang ditimpa diam-diam.
+- **Urutan**: draft dulu, baru tanda tangan. Tanda tangan di antrean punya `dependsOn` = kunci draftnya.
+- **Tanda tangan**: pelanggan menandatangani semua BA yang siap, satu per satu dalam satu putaran
+  (`ba-signatures/run.ts`). SK dan SR boleh lebih dulu, Gas In menyusul. Petugas setelah pelanggan.
+- **Kunci**: setelah pelanggan tanda tangan, data dan semua foto terkunci. Hanya foto yang ditolak
+  tracer/CGP yang bisa diganti. Hanya Super Admin yang membatalkan tanda tangan.
+- Aturannya fungsi murni dengan tes: `node --import ./scripts/test-alias.mjs --test "src/**/*.test.ts"`.
+  File yang dites hanya boleh `import type` dari `expo-*`, `react-native`, dan `@/services/api`.
+
+### 7.5 `offline-queue.ts` + `offline-sync.tsx` — kerja tanpa sinyal
+
+Untuk **kirim data** selain form SK/SR/Gas In (bagian 7.4), gunakan `sendOrQueue`:
 
 ```ts
 import { sendOrQueue } from '@/lib/offline-queue';
@@ -399,7 +419,7 @@ const { isOnline, pendingCount, failedCount, syncing, items, syncNow } = useOffl
 > data bisa terkirim dua kali. Server menolak duplikat SK/SR/Gas In per `reff_id` (unique),
 > sehingga kiriman kedua masuk status `failed` — cukup dihapus.
 
-### 7.5 `sidebar.ts` — menu per role
+### 7.6 `sidebar.ts` — menu per role
 
 Mengikuti `aergas/resources/views/layouts/sidebar.blade.php`. Jika menu web berubah, sesuaikan `buildSidebar()`.
 
@@ -495,12 +515,12 @@ Taruh di luar `(app)`, misal `src/app/sk/create.tsx`, lalu daftarkan di root `_l
 <Stack.Screen name="sk/create" options={{ title: 'Buat SK' }} />
 ```
 
-### 9.3 Form yang mengirim data + foto (pola yang disarankan untuk SK/SR/Gas In)
+### 9.3 Form lain yang mengirim data + foto (SK/SR/Gas In memakai draft, bagian 7.4)
 
 1. Ambil definisi form dari server: `GET /modules/sk/form` (slot foto + field material).
 2. Cek pelanggan: `GET /sk/by-reff/{reffId}` atau `GET /customers/validate-reff/{reffId}`.
 3. Foto: `takePhoto()` + `getCurrentPosition()` untuk koordinat.
-4. Kirim dengan `sendOrQueue(...)` (bagian 7.4), tampilkan pesan:
+4. Kirim dengan `sendOrQueue(...)` (bagian 7.5), tampilkan pesan:
    - terkirim → "Data tersimpan"
    - `queued` → "Tidak ada sinyal. Data disimpan di HP dan dikirim otomatis."
    - `ApiError` 422 → tampilkan `e.fieldError(field)` di bawah input.
@@ -553,7 +573,7 @@ const save = useMutation({
 
 - Retry otomatis hanya untuk error offline (status 0) dan error server (5xx). Error 401, 403, 404, dan 422 tidak diulang.
 - Saat koneksi kembali, atau saat aplikasi kembali ke depan, data yang sudah basi (lebih dari 30 detik) dimuat ulang otomatis.
-- Data yang harus tetap terkirim saat offline (SK/SR/Gas In) tetap memakai `sendOrQueue` (bagian 7.4), bukan `useMutation`.
+- Data yang harus tetap terkirim saat offline memakai draft (SK/SR/Gas In, bagian 7.4) atau `sendOrQueue` (bagian 7.5), bukan `useMutation`.
 
 ### 9.5 Form (react-hook-form + keyboard)
 
@@ -863,6 +883,7 @@ adb emu geo fix 106.8456 -6.2088                               # set lokasi GPS 
 
 - [ ] `npx tsc --noEmit` bersih
 - [ ] `npx expo lint` bersih
+- [ ] `node --import ./scripts/test-alias.mjs --test "src/**/*.test.ts"` lulus
 - [ ] Dicoba di emulator/HP: halaman tampil, tidak ada error merah
 - [ ] Teks UI Bahasa Indonesia, warna dari `Brand`
 - [ ] Kirim data memakai `sendOrQueue` (fitur yang mengirim data)
@@ -876,8 +897,7 @@ adb emu geo fix 106.8456 -6.2088                               # set lokasi GPS 
 
 1. **Daftar data** SK, SR, Gas In — masih placeholder di `src/app/(app)/page/[key].tsx`. Setiap daftar yang
    selesai dibuat mendapat route sendiri, seperti `src/app/(app)/customers.tsx`.
-2. **Form input** SK/SR/Gas In/Calon Pelanggan di `src/app/module/[key].tsx` — masih placeholder.
-   Gunakan `GET /modules/{modul}/form`, `takePhoto()`, `getCurrentPosition()`, `sendOrQueue()`.
+2. **Form input** modul lain di `src/app/module/[key].tsx` — masih placeholder.
 3. Watermark/koordinat GPS pada foto (bila dibutuhkan oleh aturan approval).
 4. `eas.json` + build APK pertama dengan server HTTPS.
 5. Notifikasi push (opsional, `expo-notifications`).
