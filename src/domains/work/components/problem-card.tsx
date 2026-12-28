@@ -104,7 +104,10 @@ export function ProblemCard({draft, items, onFix, onDeleted}: {
                 <Text size="sm" className="text-red-900">
                     Untuk memperbaiki, tanda tangan yang belum terkirim dihapus dan pelanggan menandatangani lagi.
                 </Text>
-                <WorkButton secondary label="Perbaiki data" busy={busy} onPress={() => void unlock()}/>
+                <VStack space="sm">
+                    {problem && <WorkButton label="Coba lagi" busy={busy} onPress={() => void retry()}/>}
+                    <WorkButton secondary label="Perbaiki data" busy={busy} onPress={() => void unlock()}/>
+                </VStack>
             </Notice>
         );
     }

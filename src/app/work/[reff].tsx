@@ -1,6 +1,6 @@
 import {Stack, useLocalSearchParams} from 'expo-router';
 import {useEffect, useState} from 'react';
-import {ActivityIndicator, View} from 'react-native';
+import {ActivityIndicator, AppState, View} from 'react-native';
 
 import {Text} from '@/components/ui/text';
 import {Brand} from '@/constants/brand';
@@ -82,6 +82,16 @@ function CustomerWork({user, reff, startTab, startStep}: { user: User, reff: str
     useEffect(() => {
         if (hasDraft && customer && !customer.offline_saved_at) void saveDraftCustomer(user.id, customer).catch(() => undefined);
     }, [hasDraft, customer, user.id]);
+
+    // A reviewer or Super Admin may have changed or unlocked a sent form meanwhile.
+    const saved = mine.filter((w) => w.draft?.recordId !== undefined).map((w) => draftKey(w.ref)).join('|');
+    useEffect(() => {
+        if (!saved || online === false) return;
+        const refresh = () => saved.split('|').forEach((key) => void draftSync.run({key, refresh: true}));
+        refresh();
+        const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+        return () => sub.remove();
+    }, [saved, online]);
 
     const work = tab === SIGN ? undefined : works[tab as InputModule];
     const active = work && stepsOf(work.module).find((s) => s === (steps[tab] ?? work.view.lastStep)) || 'data';

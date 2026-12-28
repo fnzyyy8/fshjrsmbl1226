@@ -104,6 +104,12 @@ test('a rejected photo must be replaced before the repair is sent', () => {
     assert.equal(repairState({...rejected, syncedRevision: 1}, signed), 'waiting');
 });
 
+test('a repair with every photo replaced still has to be handed in', () => {
+    const uploaded = Object.fromEntries(Object.entries(fullSk.photos)
+        .map(([slot, p]) => [slot, {...p, uploadedRevision: 1, sendingRevision: 1}]));
+    assert.equal(repairState({...fullSk, recordId: 7, photos: uploaded, base: base('rejected', 'draft')}, signed), 'ready');
+});
+
 test('a rejected Berita Acara needs a Super Admin first', () => {
     const rejected = {...fullSk, recordId: 7, base: base('rejected')};
     assert.equal(repairState(rejected, signed), 'ba-rejected');

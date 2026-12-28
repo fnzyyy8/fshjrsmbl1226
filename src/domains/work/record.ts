@@ -117,7 +117,9 @@ export function repairState(d: FormDraft, lock: LockState): 'none' | 'waiting' |
     if (!waitsForButton(status)) return 'none';
     if (status !== 'rejected') return hasUnsent(d) && !dataLocked(lock) && isComplete(d.module, d) ? 'ready' : 'none';
     const photoRejected = Object.values(d.base?.photos ?? {}).some((p) => isRejectedPhoto(p.status));
-    if (!photoRejected && dataLocked(lock)) return 'ba-rejected';
+    // Replaced already, but not handed in yet.
+    const replaced = hasUnsent(d) && Object.values(d.photos).some((p) => p.sendingRevision !== undefined);
+    if (!photoRejected && !replaced && dataLocked(lock)) return 'ba-rejected';
     return hasUnsent(d) && isComplete(d.module, d) ? 'ready' : 'waiting';
 }
 

@@ -87,7 +87,7 @@ export function ModuleForm({work, customer, lock, items, steps, step, onStep, fo
                 await draftSync.prune();
                 await notify('Terkirim', `Perbaikan ${work.name} terkirim ke tracer.`);
             } else if (outcome !== 'problem') {
-                await notify('Belum terkirim', 'Server tidak bisa dihubungi. Perbaikan masih di HP, coba lagi nanti.');
+                await notify('Belum terkirim', 'Server tidak bisa dihubungi. Perbaikan tersimpan di HP dan dikirim otomatis saat tersambung lagi.');
             }
         } finally {
             setSending(false);

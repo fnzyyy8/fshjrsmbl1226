@@ -1,4 +1,4 @@
-import {canSend, filledSlots} from '@/domains/drafts/completeness';
+import {canSend, filledSlots, isComplete, isRejectedPhoto} from '@/domains/drafts/completeness';
 import {mergeDraft, sameValue, snapshotOf} from '@/domains/drafts/merge';
 import type {DraftStoreState} from '@/domains/drafts/store';
 import {type DraftPhoto, type DraftProblem, type FormDraft, hasUnsent, type ServerSnapshot} from '@/domains/drafts/types';
@@ -73,7 +73,8 @@ export async function syncDraft(key: string, port: SyncPort, drafts: DraftAccess
     if (!start) return 'nothing';
     if (start.problem) return 'problem';
     const {module, reff} = start;
-    const wanted = !!opts.submit || (!!opts.refresh && start.recordId !== undefined);
+    const submit = !!opts.submit || !!start.submitPending;
+    const wanted = submit || (!!opts.refresh && start.recordId !== undefined);
     if (!hasUnsent(start) && !wanted) return 'nothing';
     if (!canSend(module, start)) return 'incomplete';
     if (!wanted && waitsForButton(start.base?.moduleStatus)) return 'needs-submit';
@@ -87,6 +88,8 @@ export async function syncDraft(key: string, port: SyncPort, drafts: DraftAccess
     };
 
     try {
+        // Kept on the phone: a cut-off repair goes on by itself, without the button.
+        if (opts.submit) await drafts.update(key, (d) => ({...d, submitPending: true}));
         await dropLostPhotos(key, port, drafts);
 
         let created = false;
@@ -111,7 +114,7 @@ export async function syncDraft(key: string, port: SyncPort, drafts: DraftAccess
         }
         await drafts.update(key, (d) => applyMerge(d, merged, server));
 
-        if (waitsForButton(server.moduleStatus) && !opts.submit) {
+        if (waitsForButton(server.moduleStatus) && !submit) {
             const d = drafts.get(key);
             if (d && hasUnsent(d) && (merged.needsPut || unsentSlots(d).length > 0)) return 'needs-submit';
         }
@@ -133,20 +136,48 @@ export async function syncDraft(key: string, port: SyncPort, drafts: DraftAccess
             const sendNow = drafts.get(key);
             if (!sendNow) return 'nothing';
             slotNow = slot.key;
-            await port.uploadPhoto(sendNow, id, slot.key);
+            try {
+                await port.uploadPhoto(sendNow, id, slot.key);
+            } catch (e) {
+                // Our earlier photo did arrive and is locked now: that one stays, this copy goes.
+                const arrived = current.photos[slot.key]?.sendingRevision !== undefined
+                    && !!server.photos[slot.key] && !isRejectedPhoto(server.photos[slot.key].status);
+                if (!server.dataLock || !arrived || requestError(e).status !== 422) throw e;
+                await drafts.update(key, (d) => {
+                    const {[slot.key]: _locked, ...photos} = d.photos;
+                    return {...d, photos};
+                });
+                slotNow = undefined;
+                continue;
+            }
             slotNow = undefined;
-            await drafts.update(key, (d) => patchPhoto(d, slot.key, {uploadedRevision: revision}));
+            await drafts.update(key, (d) => photoArrived(d, slot.key, revision));
             sentSomething = true;
         }
 
-        if (opts.submit) {
-            await port.submit(module, reff, id);
-            sentSomething = true;
+        let handedIn = false;
+        if (submit) {
+            // Nothing left and already with a reviewer: only the last answer was lost.
+            const inReview = !sentSomething && waitsForButton(server.moduleStatus) && server.moduleStatus !== 'rejected';
+            const now = drafts.get(key);
+            if (!inReview && (opts.submit || (now && isComplete(module, now)))) {
+                await port.submit(module, reff, id);
+                sentSomething = true;
+                handedIn = true;
+            }
+            handedIn ||= inReview;
         }
 
+        // syncedAt tells how old a saved PDF may be: only looking, with nothing new, is no send.
+        const news = sentSomething || hasUnsent(start) || !start.base
+            || Object.keys({...start.base.values, ...server.values})
+                .some((k) => !sameValue(module, k, start.base?.values[k], server.values[k]));
         const after = sentSomething ? snapshotOf(module, await port.detail(module, id)) : server;
         await drafts.update(key, (d) => {
-            const done = {...d, syncedRevision: Math.max(d.syncedRevision, sending), syncedAt: port.now()};
+            const {submitPending, ...rest} = d;
+            const done: FormDraft = {
+                ...rest, ...(submitPending && !handedIn ? {submitPending} : {}), syncedRevision: Math.max(d.syncedRevision, sending), ...(news ? {syncedAt: port.now()} : {}),
+            };
             const last = mergeDraft(d, after, {signaturePending: false});
             // Typed here and changed there within this moment: the next run asks about it.
             return last.kind === 'ok' ? applyMerge(done, last, after) : done;
@@ -226,6 +257,14 @@ function unsentSlots(d: FormDraft | undefined): PhotoSlot[] {
         const own = d.photos[slot.key];
         return !!own && own.uploadedRevision < own.revision && filled.has(slot.key);
     });
+}
+
+/** Uploaded: the slot holds a new draft photo, also when it was rejected before. */
+function photoArrived(d: FormDraft, slot: string, revision: number): FormDraft {
+    const next = patchPhoto(d, slot, {uploadedRevision: revision});
+    if (!next.base) return next;
+    const photo = {url: next.base.photos[slot]?.url ?? null, status: 'draft', rejection_reason: null};
+    return {...next, base: {...next.base, photos: {...next.base.photos, [slot]: photo}}};
 }
 
 function patchPhoto(d: FormDraft, slot: string, patch: Partial<DraftPhoto>): FormDraft {

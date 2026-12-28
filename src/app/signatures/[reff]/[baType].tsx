@@ -157,7 +157,10 @@ function SignDocument({reff, baType, run, signer}: { reff: string, baType: strin
             })
             .catch((e) => {
                 if (cancelled) return;
-                if (e instanceof ApiError && e.status === 0) setUnreachable(true);
+                // No answer, or the server is down: go on as without signal. Any other refusal is about
+                // this document, so an older copy must not be signed in its place.
+                if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) setUnreachable(true);
+                else setPdf(null);
                 setPdfError(e instanceof Error ? e.message : 'Dokumen gagal diunduh.');
             })
             .finally(() => {
@@ -185,9 +188,20 @@ function SignDocument({reff, baType, run, signer}: { reff: string, baType: strin
     // A different document must be confirmed again.
     const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
     const previewUri = usePreview && preview && preview !== 'none' ? preview : null;
+    // Online the saved copy is not offered while the latest one is on its way.
+    const savedUri = isOnline === false || unreachable || downloaded ? pdf?.uri ?? null : null;
     // The document the customer reads; signing stays locked without one.
-    const docUri = usePreview ? previewUri : pdf?.uri ?? null;
-    const confirmed = !!docUri && confirmedFor === docUri;
+    const docUri = usePreview ? previewUri : savedUri;
+    // A newer PDF has the same path, so its version counts too.
+    const docId = docUri && `${docUri}#${pdfVersion}`;
+    const confirmed = !!docId && confirmedFor === docId;
+
+    /** A document confirmed again gets a new signature: the old one was made for another version. */
+    function toggleConfirmed() {
+        setConfirmedFor(confirmed ? null : docId);
+        setStep(1);
+        setStrokes([]);
+    }
 
     function goOn(signedBy?: string) {
         if (!next) return router.back();
@@ -270,8 +284,9 @@ function SignDocument({reff, baType, run, signer}: { reff: string, baType: strin
                     </Text>
                     <HStack space="sm" className="mt-3">
                         {(['Baca Dokumen', 'Tanda Tangan'] as const).map((text, i) => {
-                            const active = step === i + 1;
-                            const done = step > i + 1;
+                            const shown = confirmed ? step : 1;
+                            const active = shown === i + 1;
+                            const done = shown > i + 1;
                             return (
                                 <Text key={text} size="xs"
                                       className={`overflow-hidden rounded-full px-3 py-1 font-semibold ${active ? 'bg-sky-600 text-white' : done ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
@@ -282,7 +297,7 @@ function SignDocument({reff, baType, run, signer}: { reff: string, baType: strin
                     </HStack>
                 </Card>
 
-                {step === 1 ? (
+                {step === 1 || !confirmed ? (
                     <Card className="rounded-xl border border-slate-200 bg-white p-4">
                         <VStack space="md">
                             {loadingPdf && !docUri && (
@@ -330,7 +345,7 @@ function SignDocument({reff, baType, run, signer}: { reff: string, baType: strin
                                 <Text size="xs" className="text-slate-500">Offline: dokumen dari salinan di HP.</Text>
                             )}
 
-                            <Pressable onPress={() => setConfirmedFor(confirmed ? null : docUri)} accessibilityRole="checkbox"
+                            <Pressable onPress={toggleConfirmed} accessibilityRole="checkbox"
                                        disabled={!docUri}
                                        accessibilityState={{checked: confirmed, disabled: !docUri}}
                                        className="flex-row items-start gap-3 rounded-lg bg-slate-50 p-3">

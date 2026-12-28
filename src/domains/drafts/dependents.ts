@@ -1,4 +1,4 @@
-import {canSend, isRejectedPhoto} from '@/domains/drafts/completeness';
+import {canSend, isComplete, isRejectedPhoto} from '@/domains/drafts/completeness';
 import {waitsForButton} from '@/domains/drafts/sync';
 import {draftKey, type FormDraft, hasUnsent} from '@/domains/drafts/types';
 import type {QueueItem} from '@/lib/offline-queue';
@@ -10,10 +10,22 @@ import type {QueueItem} from '@/lib/offline-queue';
 
 type Signature = Pick<QueueItem, 'dependsOn' | 'status'>;
 
-/** The outbox leaves this item alone until its draft is sent. */
-export function blockedByDraft(item: Pick<QueueItem, 'dependsOn'>, drafts: Record<string, FormDraft>): boolean {
-    const draft = item.dependsOn ? drafts[item.dependsOn] : undefined;
-    return !!draft && hasUnsent(draft);
+/** A photo of the form is gone from the phone and nothing took its place. */
+function photoLost(d: FormDraft): boolean {
+    return (d.lostPhotos ?? []).length > 0 && !isComplete(d.module, d);
+}
+
+/**
+ * The outbox leaves this item alone until its draft is sent, whole and without a question.
+ * checked: drafts just compared with the server, so nobody changed what the customer read.
+ */
+export function blockedByDraft(
+    item: Pick<QueueItem, 'dependsOn'>, drafts: Record<string, FormDraft>, checked: ReadonlySet<string>,
+): boolean {
+    const key = item.dependsOn;
+    const draft = key ? drafts[key] : undefined;
+    if (!key || !draft) return false;
+    return hasUnsent(draft) || !!draft.problem || photoLost(draft) || !checked.has(key);
 }
 
 /** A customer signature for this draft is still on the phone (also one the server refused). */
@@ -23,7 +35,8 @@ export function signaturePending(items: Signature[], key: string): boolean {
 
 /** The sync may send this draft without asking the worker anything. */
 export function readyToSend(d: FormDraft): boolean {
-    return hasUnsent(d) && !d.problem && !waitsForButton(d.base?.moduleStatus) && canSend(d.module, d);
+    return hasUnsent(d) && !d.problem && (!!d.submitPending || !waitsForButton(d.base?.moduleStatus))
+        && canSend(d.module, d);
 }
 
 /**
@@ -31,7 +44,7 @@ export function readyToSend(d: FormDraft): boolean {
  * the unsent signature to correct it: a Super Admin cannot see a signature that never arrived.
  */
 export function needsUnlock(d: FormDraft, items: Signature[]): boolean {
-    const stuck = d.problem?.kind === 'validation' || (d.lostPhotos ?? []).length > 0;
+    const stuck = d.problem?.kind === 'validation' || d.problem?.kind === 'forbidden' || photoLost(d);
     return stuck && signaturePending(items, draftKey(d));
 }
 

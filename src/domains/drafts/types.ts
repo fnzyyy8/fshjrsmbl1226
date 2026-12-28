@@ -61,6 +61,8 @@ export type FormDraft = DraftRef & {
     create?: { key: string, fields: ModuleFields, values: FormValues },
     base?: ServerSnapshot,
     problem?: DraftProblem,
+    /** "Kirim perbaikan" was pressed but has not reached the server yet: the sync finishes it. */
+    submitPending?: true,
     /** Labels of slots whose file was gone from the phone; shown until the slot is filled again. */
     lostPhotos?: string[],
 };

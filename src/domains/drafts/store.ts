@@ -91,7 +91,9 @@ export function createDraftStore(storage: DraftStorage): StoreApi<DraftStoreStat
                 const draft = get().drafts[draftKey(ref)] ?? newDraft(ref, seed);
                 const same = Object.entries(patch).every(([key, value]) => value === (draft.values[key] ?? ''));
                 if (same) return;
-                await persist(changed({...draft, values: {...draft.values, ...patch}}));
+                // Half-typed data must not be handed in by itself: "Kirim perbaikan" is pressed again.
+                const {submitPending: _again, ...rest} = draft;
+                await persist(changed({...rest, values: {...draft.values, ...patch}}));
             },
 
             async putPhoto(ref, slot, file, seed) {

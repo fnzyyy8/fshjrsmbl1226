@@ -8,12 +8,26 @@ import {draftKey, type FormDraft} from '@/domains/drafts/types';
 const key = draftKey(fullSk);
 const waiting = [{dependsOn: key, status: 'pending' as const}];
 const synced: FormDraft = {...fullSk, syncedRevision: 1};
+const {valve: _valve, ...otherPhotos} = fullSk.photos;
+const lost: FormDraft = {...fullSk, photos: otherPhotos, lostPhotos: ['Valve SK']};
+const checked = new Set(['k']);
 
 test('a signature waits for its draft only', () => {
-    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: fullSk}), true);
-    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: synced}), false);
-    assert.equal(blockedByDraft({dependsOn: 'k'}, {}), false);
-    assert.equal(blockedByDraft({}, {k: fullSk}), false);
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: fullSk}, checked), true);
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: synced}, checked), false);
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {}, checked), false);
+    assert.equal(blockedByDraft({}, {k: fullSk}, checked), false);
+});
+
+test('a signature waits until the server data was compared, and while there is a question', () => {
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: synced}, new Set()), true);
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: {...synced, problem: {kind: 'conflict', message: 'x'}}}, checked), true);
+});
+
+test('a signature waits while a photo of its form is lost', () => {
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: {...lost, syncedRevision: 1}}, checked), true);
+    // Another isometric source was chosen, or the photo was taken again: nothing is missing.
+    assert.equal(blockedByDraft({dependsOn: 'k'}, {k: {...synced, lostPhotos: ['Valve SK']}}, checked), false);
 });
 
 test('a refused signature still counts as waiting on the phone', () => {
@@ -25,7 +39,8 @@ test('a refused signature still counts as waiting on the phone', () => {
 
 test('data refused after the customer signed can be unlocked', () => {
     assert.equal(needsUnlock({...fullSk, problem: {kind: 'validation', message: 'x'}}, waiting), true);
-    assert.equal(needsUnlock({...fullSk, lostPhotos: ['Valve SK']}, waiting), true);
+    assert.equal(needsUnlock(lost, waiting), true);
+    assert.equal(needsUnlock({...fullSk, problem: {kind: 'forbidden', message: 'x'}}, waiting), true);
     assert.equal(needsUnlock(fullSk, waiting), false);
     assert.equal(needsUnlock({...fullSk, problem: {kind: 'validation', message: 'x'}}, []), false);
 });

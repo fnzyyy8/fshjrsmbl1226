@@ -3,7 +3,7 @@ import {fetchCustomer} from '@/domains/customers/api';
 import {draftStorage, draftStore} from '@/domains/drafts';
 import {removeDraftCustomer} from '@/domains/drafts/customers';
 import {blockedByDraft, signaturePending} from '@/domains/drafts/dependents';
-import {syncDraft, type SyncOutcome, type SyncPort} from '@/domains/drafts/sync';
+import {syncDraft, type SyncOutcome, type SyncPort, waitsForButton} from '@/domains/drafts/sync';
 import {draftKey, type FormDraft, hasUnsent} from '@/domains/drafts/types';
 import {
     fetchModuleDetail, moduleLabel, modulePhotoRequest, moduleSaveRequest, moduleSubmitRequest,
@@ -95,11 +95,19 @@ function access() {
     return {get: (key: string) => draftStore.getState().userId === userId ? draftStore.getState().drafts[key] : undefined, update};
 }
 
+/** Drafts compared with the server in the last run: only then their signatures may go (isHeld). */
+const checked = new Set<string>();
+
 async function runOne(key: string, opts: RunOptions): Promise<SyncOutcome> {
+    checked.delete(key);
     try {
-        return await syncDraft(key, port, access(), {
-            signaturePending: signaturePending(offlineQueue.snapshot(), key), submit: opts.submit, refresh: opts.refresh,
+        const signed = signaturePending(offlineQueue.snapshot(), key);
+        const outcome = await syncDraft(key, port, access(), {
+            // The server's data may have changed since the customer read it.
+            signaturePending: signed, submit: opts.submit, refresh: opts.refresh || signed,
         });
+        if (outcome === 'sent') checked.add(key);
+        return outcome;
     } catch (e) {
         // Not an answer of the server: a bug. The draft stays and is tried again.
         reportClientError('draft-sync', e);
@@ -126,6 +134,7 @@ export const draftSync = {
     run(opts: RunOptions = {}): Promise<SyncOutcome[]> {
         return serial(async () => {
             const keys = loadedKeys().filter((key) => !opts.key || key === opts.key);
+            if (!opts.key) checked.clear();
             const outcomes: SyncOutcome[] = [];
             for (const key of keys) {
                 const outcome = await runOne(key, opts);
@@ -146,7 +155,8 @@ export const draftSync = {
             let removed = false;
             for (const key of loadedKeys()) {
                 const draft = draftStore.getState().drafts[key];
-                if (!draft?.recordId || hasUnsent(draft) || draft.problem) continue;
+                // Changes that wait for the button are looked at too: a reviewer may be done with the record.
+                if (!draft?.recordId || draft.problem || (hasUnsent(draft) && !waitsForButton(draft.base?.moduleStatus))) continue;
                 const outcome = await runOne(key, {refresh: true});
                 if (outcome === 'offline' || outcome === 'auth') break;
 
@@ -173,7 +183,7 @@ export const draftSync = {
 /** For offlineQueue.flush(): a signature waits for its draft, and for the drafts to be read. */
 export function isHeld(item: QueueItem): boolean {
     const {userId, drafts} = draftStore.getState();
-    return userId === item.userId ? blockedByDraft(item, drafts) : !!item.dependsOn;
+    return userId === item.userId ? blockedByDraft(item, drafts, checked) : !!item.dependsOn;
 }
 
 /** Removes a draft from the phone, and the customer's short data with the last one. */

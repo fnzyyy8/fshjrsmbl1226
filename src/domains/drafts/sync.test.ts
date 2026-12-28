@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
+import {filledSlots} from '@/domains/drafts/completeness';
+import {readyToSend} from '@/domains/drafts/dependents';
 import {fullSk, photo, without} from '@/domains/drafts/fixtures';
 import {type SyncPort, syncDraft} from '@/domains/drafts/sync';
 import {draftKey, type FormDraft, hasUnsent} from '@/domains/drafts/types';
@@ -76,6 +78,7 @@ function setup(draft: FormDraft, record: Partial<Record_> | null = null) {
         async submit() {
             step('submit');
             server.record!.status = 'tracer_review';
+            after('submit');
         },
         photoExists: (path) => !lost.has(path),
         newKey: () => `k${++keys}`,
@@ -317,6 +320,16 @@ test('a photo missing from the phone empties its slot', async () => {
     assert.deepEqual(t.calls, ['create', 'detail', ...PHOTOS.filter((p) => p !== 'photo:valve'), 'detail']);
 });
 
+test('looking at an unchanged server is not a new send', async () => {
+    const t = await synced();
+    t.port.now = () => 'later';
+    await t.run({refresh: true});
+    assert.equal(t.draft().syncedAt, '2026-12-28T04:00:00.000Z');
+    t.server.record!.fields = {...t.server.record!.fields, notes: 'dari web'};
+    await t.run({refresh: true});
+    assert.equal(t.draft().syncedAt, 'later');
+});
+
 test('a change made on the web is taken over on a refresh', async () => {
     const t = await synced();
     t.server.record!.fields = {...t.server.record!.fields, notes: 'dari web'};
@@ -325,6 +338,75 @@ test('a change made on the web is taken over on a refresh', async () => {
     assert.equal(t.draft().values.notes, 'dari web');
     assert.equal(hasUnsent(t.draft()), false);
     assert.deepEqual(t.calls, ['detail']);
+});
+
+/** Two photos were rejected and both are taken again. */
+const repair = async () => {
+    const t = await synced({status: 'rejected'});
+    for (const slot of ['pneumatic_start', 'valve']) t.server.record!.photos[slot].status = 'tracer_rejected';
+    await t.run({refresh: true});
+    await t.access.update(key, (d) => ({
+        ...d, revision: d.revision + 1, photos: {
+            ...d.photos,
+            pneumatic_start: photo({file: 'new1.jpg', revision: d.revision + 1}), valve: photo({file: 'new2.jpg', revision: d.revision + 1}),
+        },
+    }));
+    t.calls.length = 0;
+    return t;
+};
+
+test('a repair cut off halfway is finished and handed in by the next run', async () => {
+    const t = await repair();
+    t.errors['photo:valve'] = [fail(0)];
+    assert.equal(await t.run({submit: true}), 'offline');
+    assert.equal(t.draft().base?.photos.pneumatic_start.status, 'draft');
+    assert.equal(filledSlots('sk', t.draft()).has('pneumatic_start'), true);
+    // The server leaves "rejected" as soon as every rejected photo is replaced.
+    t.hooks['photo:valve'] = () => {
+        t.server.record!.status = 'draft';
+    };
+    t.errors.submit = [fail(500)];
+    assert.equal(await t.run(), 'server');
+    assert.equal(readyToSend(t.draft()), true);
+    t.calls.length = 0;
+    assert.equal(await t.run(), 'sent');
+    assert.deepEqual(t.calls, ['detail', 'submit', 'detail']);
+    assert.equal(t.draft().base?.moduleStatus, 'tracer_review');
+    assert.equal(t.draft().submitPending, undefined);
+});
+
+test('a repair whose last answer was lost is not handed in twice', async () => {
+    const t = await repair();
+    t.errors['after:submit'] = [fail(0)];
+    assert.equal(await t.run({submit: true}), 'offline');
+    t.calls.length = 0;
+    assert.equal(await t.run(), 'sent');
+    assert.deepEqual(t.calls, ['detail']);
+    assert.equal(hasUnsent(t.draft()), false);
+    assert.equal(t.draft().submitPending, undefined);
+});
+
+test('a photo taken again although the first one did arrive makes way when it is locked', async () => {
+    const t = await repair();
+    t.server.record!.lock = 'Terkunci';
+    t.errors['after:photo:valve'] = [fail(0)];
+    await t.run({submit: true});
+    await t.access.update(key, (d) => ({
+        ...d, revision: d.revision + 1,
+        photos: {...d.photos, valve: {...d.photos.valve, file: 'newer.jpg', revision: d.revision + 1}},
+    }));
+    t.errors['photo:valve'] = [fail(422)];
+    assert.equal(await t.run(), 'sent');
+    assert.equal(t.draft().photos.valve, undefined);
+    assert.equal(t.draft().problem, undefined);
+    assert.equal(t.draft().base?.moduleStatus, 'tracer_review');
+});
+
+test('data changed on the web after the customer signed on the phone is asked about', async () => {
+    const t = await synced();
+    t.server.record!.fields = {...t.server.record!.fields, tekanan_uji: '9'};
+    assert.equal(await t.run({refresh: true, signaturePending: true}), 'problem');
+    assert.deepEqual(t.draft().problem?.conflicts?.map((c) => c.key), ['tekanan_uji']);
 });
 
 test('a draft removed while sending ends quietly', async () => {
