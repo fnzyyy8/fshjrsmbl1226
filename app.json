@@ -2,9 +2,9 @@
   "expo": {
     "name": "JarsByJargas",
     "slug": "jars-mobile",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/jarvis-rs/jarvis-favIcon.png",
     "scheme": "jarsmobile",
     "userInterfaceStyle": "light",
     "ios": {
