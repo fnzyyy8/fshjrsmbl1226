@@ -4,7 +4,7 @@
     "slug": "jars-mobile",
     "version": "1.5.1",
     "orientation": "portrait",
-    "icon": "./assets/images/jarvis-rs/jarvis-favicon.png",
+    "icon": "./assets/images/jarvis-rs/jarvis-favIcon.png",
     "scheme": "jarsmobile",
     "userInterfaceStyle": "light",
     "ios": {
