@@ -15,10 +15,15 @@ export function useAppVersion() {
         queryFn: fetchAppVersion,
         enabled: Platform.OS === 'android',
         staleTime: 10 * 60_000,
+        refetchOnMount: "always"
     });
 
     const current = Constants.expoConfig?.version;
-    if (!data || !current || !isSuccess || !isFetchedAfterMount) return null;
+    if (!data || !current) return null;
 
-    return {current, info: data, status: updateStatus(current, data)};
+    const status = updateStatus(current, data);
+
+    if (status !== 'required' && !(isSuccess && isFetchedAfterMount)) return null;
+
+    return {current, info: data, status};
 }
