@@ -1,0 +1,18 @@
+# Temporary: finds out which GitHub-hosted runners get assigned. Do not merge.
+name: Runner check
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-latest, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - run: echo "Runner OK"
